@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { calcular, espelho, avisos } from '../docs/calc.js';
+const B = (...h) => h.map((hora, i) => ({ id: 'b' + i, hora, situacao: 'casa' }));
+const J = [{ desde: '2020-01-01', minutos: 480, previsto: ['08:00', '12:00', '13:00', '17:00'] }];
+const q = '2027-01-20';
+
+test('9h trabalhadas: 1h extra', () => {
+  const r = calcular(q, B('08:00', '12:00', '13:00', '18:00'), [], J);
+  assert.deepEqual([r.trabalhado, r.extra, r.falta, r.intervalo], [540, 60, 0, 60]);
+});
+test('sem extra e com falta', () => {
+  assert.equal(calcular(q, B('08:00', '12:00', '13:00', '17:00'), [], J).extra, 0);
+  assert.equal(calcular(q, B('08:00', '12:00', '13:00', '16:06'), [], J).falta, 54);
+});
+test('sábado é todo extra', () => assert.equal(calcular('2027-01-23', B('08:00', '10:00'), [], J).extra, 120));
+test('número ímpar de batidas não entra na conta', () => {
+  const r = calcular(q, B('08:00', '12:00', '13:00'), [], J);
+  assert.equal(r.completo, false); assert.equal(r.trabalhado, 0);
+});
+test('correções: só as aprovadas valem e a original permanece', () => {
+  const c = [{ id: 1, tipo: 'incluir', hora: '17:00', aprovada: true }, { id: 2, tipo: 'alterar', batida: 'b0', hora: '07:50', aprovada: true },
+    { id: 3, tipo: 'excluir', batida: 'b1', aprovada: false }, { id: 4, tipo: 'excluir', batida: 'b2', aprovada: null }];
+  const r = calcular(q, B('08:00', '12:00', '13:00'), c, J);
+  assert.equal(r.trabalhado, 490); assert.equal(r.todas[0].original, '08:00');
+});
+test('batida desconsiderada continua visível', () => {
+  const r = calcular(q, B('08:00', '08:10', '12:00'), [{ id: 1, tipo: 'excluir', batida: 'b1', aprovada: true }], J);
+  assert.equal(r.trabalhado, 240); assert.equal(r.todas.length, 3);
+});
+test('espelho lista dia útil sem registro, mas não o futuro nem antes do início', () => {
+  const e = espelho('2027-01', { hoje: '2027-01-08', primeiro: '2027-01-05', correcoes: [], jornadas: J, batidas: B('08:00', '12:00').map(b => ({ ...b, dia: '2027-01-05' })) });
+  assert.deepEqual(e.dias.map(d => d.dia.slice(8)), ['05', '06', '07']); assert.equal(e.incompletos, 2);
+});
+test('avisos de intervalo e teto', () => {
+  const x = { dia: q, correcoes: [], ...calcular(q, B('08:00', '12:00', '12:30', '19:00'), [], J) };
+  assert.deepEqual(avisos(x, '2027-01-21'), ['Intervalo menor que 1h', 'Passou de 10h']);
+});
+test('hoje no intervalo ainda está em andamento', () => {
+  const e = espelho('2027-01', { hoje: q, primeiro: q, correcoes: [], jornadas: J, batidas: B('08:00', '12:00').map(b => ({ ...b, dia: q })) });
+  assert.equal(e.falta, 0); assert.deepEqual(avisos(e.dias[0], q), ['Em andamento']);
+});
+test('mudança de jornada não altera o passado; sem jornada, avisa', () => {
+  const js = [...J, { desde: '2027-01-20', minutos: 420, previsto: [] }], b = B('08:00', '12:00', '13:00', '17:00');
+  assert.equal(calcular('2027-01-19', b, [], js).extra, 0); assert.equal(calcular(q, b, [], js).extra, 60);
+  const x = { dia: q, correcoes: [], ...calcular(q, b, [], []) };
+  assert.deepEqual([x.trabalhado, x.extra, x.falta], [480, 0, 0]); assert.match(avisos(x, '2027-01-21')[0], /não cadastrada/);
+});

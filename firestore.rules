@@ -1,0 +1,100 @@
+rules_version = '2';
+// Cole no console do Firebase (Firestore Database > Regras) e troque os dois e-mails SÓ LÁ,
+// em minúsculas. Não salve os e-mails reais no repositório.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function papel() {
+      return request.auth == null
+          || request.auth.token.email_verified != true
+          || request.auth.token.firebase.sign_in_provider != 'google.com' ? 'ninguem'
+        : request.auth.token.email == 'EMAIL_DA_EMPREGADA' ? 'empregada'
+        : request.auth.token.email == 'EMAIL_DO_EMPREGADOR' ? 'empregador' : 'ninguem';
+    }
+    function membro() { return papel() in ['empregada', 'empregador']; }
+    function novo() { return request.resource.data; }
+    function local(t) { return t - duration.value(3, 'h'); }   // America/Fortaleza
+    function data(s) { return timestamp.date(int(s[0:4]), int(s[5:7]), int(s[8:10])); }
+    function ehDia(s) { return s is string && s.matches('^20[0-9]{2}-[0-1][0-9]-[0-3][0-9]$'); }
+    function ehHora(s) { return s is string && s.matches('^([0-1][0-9]|2[0-3]):[0-5][0-9]$'); }
+
+    // Nenhuma coleção tem update nem delete: tudo que entra fica.
+
+    // O app descobre o papel de quem entrou tentando ler o documento com o nome do papel.
+    match /acesso/{p} { allow get: if papel() == p; }
+
+    // Id = dia + posição (2027-01-20_1): dois aparelhos não gravam a mesma batida.
+    match /batidas/{id} {
+      allow read: if membro();
+      allow create: if papel() == 'empregada'
+        && novo().keys().hasOnly(['dia', 'n', 'chave', 'momento', 'recebidoEm', 'offline', 'aparelho', 'situacao', 'distancia'])
+        && ehDia(novo().dia) && novo().n is int && novo().n >= 1 && novo().n <= 12
+        && id == novo().dia + '_' + string(novo().n)
+        && novo().chave is string && novo().chave.size() == 36
+        && novo().recebidoEm == request.time && novo().momento is timestamp
+        && (novo().offline == false && novo().momento == request.time
+          || novo().offline == true && novo().momento <= request.time + duration.value(5, 'm')
+             && novo().momento >= request.time - duration.value(30, 'd'))
+        && local(novo().momento).date() == data(novo().dia)
+        && novo().aparelho in ['proprio', 'casa']
+        && novo().situacao in ['casa', 'fora', 'sem_gps', 'imprecisa', 'sem_config']
+        && (novo().distancia == null || novo().distancia is int && novo().distancia >= 0)
+        && (novo().n == 1 || longe(novo().momento, novo().dia + '_' + string(novo().n - 1)));
+    }
+    // A batida anterior existe e está a mais de 2 minutos.
+    function longe(m, id) {
+      let a = get(/databases/$(db)/documents/batidas/$(id)).data.momento;
+      return m > a + duration.value(2, 'm') || m < a - duration.value(2, 'm');
+    }
+
+    match /correcoes/{id} {
+      allow read: if membro();
+      allow create: if membro() && novo().por == papel()
+        && novo().keys().hasOnly(['dia', 'tipo', 'batida', 'hora', 'motivo', 'por', 'criadoEm'])
+        && novo().criadoEm == request.time
+        && ehDia(novo().dia) && data(novo().dia) <= local(request.time).date()
+        && novo().motivo is string && novo().motivo.size() >= 3 && novo().motivo.size() <= 300
+        && (novo().tipo == 'incluir' && novo().batida == null && ehHora(novo().hora)
+          || novo().tipo == 'alterar' && doDia() && ehHora(novo().hora)
+          || novo().tipo == 'excluir' && doDia() && novo().hora == null);
+      function doDia() {
+        return novo().batida is string
+          && get(/databases/$(db)/documents/batidas/$(novo().batida)).data.dia == novo().dia;
+      }
+    }
+
+    // Uma decisão por correção, sempre de quem não pediu.
+    match /decisoes/{id} {
+      allow read: if membro();
+      allow create: if membro() && novo().keys().hasOnly(['aprovada', 'por', 'em'])
+        && novo().por == papel() && novo().aprovada is bool && novo().em == request.time
+        && get(/databases/$(db)/documents/correcoes/$(id)).data.por != papel();
+    }
+
+    match /conferencias/{id} {
+      allow read: if membro();
+      allow create: if membro() && novo().keys().hasOnly(['mes', 'por', 'nome', 'em'])
+        && novo().por == papel() && novo().em == request.time
+        && novo().nome is string && novo().nome.size() <= 100
+        && novo().mes is string && novo().mes.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$')
+        && local(request.time) >= fimDoMes(int(novo().mes[0:4]), int(novo().mes[5:7]));
+      function fimDoMes(a, m) { return m == 12 ? timestamp.date(a + 1, 1, 1) : timestamp.date(a, m + 1, 1); }
+    }
+
+    // Local da casa e jornada: cada mudança é um registro novo; vale o último.
+    match /casa/{id} {
+      allow read: if membro();
+      allow create: if papel() == 'empregador' && novo().keys().hasOnly(['lat', 'lng', 'raio', 'em'])
+        && novo().lat is number && novo().lat >= -90 && novo().lat <= 90
+        && novo().lng is number && novo().lng >= -180 && novo().lng <= 180
+        && novo().raio is int && novo().raio >= 30 && novo().raio <= 1000 && novo().em == request.time;
+    }
+    match /jornadas/{id} {
+      allow read: if membro();
+      allow create: if papel() == 'empregador' && novo().keys().hasOnly(['desde', 'minutos', 'previsto', 'em'])
+        && ehDia(novo().desde) && novo().minutos is int && novo().minutos > 0 && novo().minutos <= 600
+        && novo().previsto is list && novo().previsto.size() == 4
+        && ehHora(novo().previsto[0]) && ehHora(novo().previsto[1])
+        && ehHora(novo().previsto[2]) && ehHora(novo().previsto[3]) && novo().em == request.time;
+    }
+  }
+}
