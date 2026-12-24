@@ -27,7 +27,7 @@ const batidas = async () => ((await (await fetch(base + 'batidas', { headers: do
     }, quem);
     return p;
   };
-  const fora = await abrir('estranho'); await fora.getByText('não tem acesso').waitFor(); await fora.locator('#entrar').waitFor();
+  const fora = await abrir('estranho'); await fora.getByText('não tem acesso').waitFor(); await fora.locator('#entrar').waitFor(); await foto(fora, 'login');
 
   const chefe = await abrir('empregador'); await chefe.locator('#abas button').first().waitFor();
   assert.equal(await chefe.locator('#bater').count(), 0);

@@ -17,4 +17,11 @@ input,select{font-weight:400}button:disabled{opacity:.55}:focus-visible{outline:
 .nums{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}.nums b{display:block;font-size:30px;line-height:1.1}
 s{color:var(--mut)}.dia{gap:4px;padding:14px 18px}.mesnav{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;text-align:center;font-weight:700}
 .so-papel{display:none}
+header:has(.cena){padding-bottom:0}.cena{display:flex;justify-content:space-between;align-items:center;gap:8px}.cena>div{flex:1;padding-bottom:12px}.cena h1{overflow-wrap:anywhere}.casa{display:block;flex:none;width:168px}.capa .casa{width:min(270px,100%);margin:auto}
+.casa .astro{fill:#f7c948}.casa.noite .astro{fill:#f3eecb}.chao{fill:light-dark(#6fbb86,#2c5a40)}.tronco{fill:#8a5a3c}.copa{fill:light-dark(#2f8a55,#3f8a5e)}.copa2{fill:light-dark(#4aa66e,#57a677)}
+.parede{fill:light-dark(#fffaf0,#dfeee2)}.sombra{fill:#00000014}.telhado{fill:light-dark(#14653c,#4e9f70)}.chamine{fill:#b5563c}.porta{fill:#c9684a}.macaneta{fill:#ffe3b0}
+.janela{fill:#bfe3ee}.noite .janela{fill:#ffd977}.grade,.marcas{stroke:#10241a;stroke-width:1.6;fill:none}.aro{fill:#10241a}.mostrador{fill:#fff}.ponteiro{stroke:#10241a;stroke-width:3.4;stroke-linecap:round}.ponteiro.fino{stroke:#c9482f;stroke-width:2.2}.eixo{fill:#10241a}
+.ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+.bater{display:grid;justify-items:center;align-content:center;gap:8px;line-height:1.1}.bater .ico{width:44px;height:44px}
+.passo{align-items:center}.passo i{flex:none;width:36px;height:36px;border-radius:50%;background:var(--hi);color:var(--pri);display:grid;place-items:center}.passo.feito i{background:var(--pri);color:var(--on)}.passo>span{flex:1}
 @media print{:root{color-scheme:light}body{background:#fff;color:#000;font-size:12px;padding:0}nav,button,.nao-papel{display:none!important}main{display:block}section,.dia{padding:6px 0;border-radius:0;border-bottom:1px solid #999;break-inside:avoid}.mesnav{display:block}.nums{grid-template-columns:repeat(4,1fr)}.nums b{font-size:18px}.so-papel{display:flex;gap:40px;margin-top:60px}.so-papel span{flex:1;border-top:1px solid #000;text-align:center;padding-top:4px}.mut{font-size:11px;color:#333}}

@@ -1,4 +1,5 @@
 import { NOMES, dur, min, diaDe, hhmm as horaDe, jornadaDe, resumoJornada, efetivas, espelho, avisos } from './calc.js';
+import { casa, moverPonteiros, ICONES, FEITO, TOQUE } from './desenhos.js';
 import * as api from './dados.js';
 
 const $ = i => document.getElementById(i);
@@ -111,10 +112,10 @@ function telaHoje() {
   const espera = fila().map(b => new Date(b.momento)).filter(d => diaDe(d) === hoje);
   const n = v.length + espera.length, nome = NOMES[n % 4];
   const linhas = [...v.map(batida), ...espera.map(d => `${horaDe(d)} <span class="mut">a enviar</span>`)];
-  return `${aviso()}<section><p class="c mut">${texto(hoje, { weekday: 'long', day: 'numeric', month: 'long' })}</p><p class="hora" id="rel">${horaDe(agora)}</p>
-    ${eu.papel === 'empregada' ? `<button class="bater" id="bater" ${ocupado ? 'disabled' : ''} data-n="${n}">${ocupado ? 'Registrando…' : `Registrar ${nome.toLowerCase()}`}</button>
+  return `${aviso()}<section><p class="hora" id="rel">${horaDe(agora)}</p>
+    ${eu.papel === 'empregada' ? `<button class="bater" id="bater" ${ocupado ? 'disabled' : ''} data-n="${n}">${TOQUE}<span>${ocupado ? 'Registrando…' : `Registrar ${nome.toLowerCase()}`}</span></button>
     <p class="c mut">A localização é lida só no momento da batida.</p>` : ''}
-    ${Array.from({ length: Math.max(4, n) }, (_, i) => `<p class="l"><span>${NOMES[i % 4]}${previsto[i] && !linhas[i] ? ` <span class="mut">previsto ${previsto[i]}</span>` : ''}</span><b>${linhas[i] || '–'}</b></p>`).join('')}</section>${pendentes()}`;
+    ${Array.from({ length: Math.max(4, n) }, (_, i) => `<p class="l passo ${linhas[i] ? 'feito' : ''}"><i>${linhas[i] ? FEITO : ICONES[i % 4]}</i><span>${NOMES[i % 4]}${previsto[i] && !linhas[i] ? ` <span class="mut">previsto ${previsto[i]}</span>` : ''}</span><b>${linhas[i] || '–'}</b></p>`).join('')}</section>${pendentes()}`;
 }
 
 function telaMes() {
@@ -167,10 +168,14 @@ function telaAjustes() {
     <section><p>Conectado como ${esc(eu.nome)}.</p><button id="sair">Sair</button></section>`;
 }
 
-const telaLogin = () => `${aviso()}<section><h2>Entrar</h2><p>Use a conta Google autorizada para o ponto.</p><button class="pri" id="entrar">Entrar com o Google</button></section>`;
+const telaLogin = () => `${aviso()}<section class="c"><div class="capa">${casa(horaDe(new Date()))}</div><h2>Seu ponto, em casa</h2><p>Registre entrada, intervalo e saída com um toque.</p><p class="mut">Use a conta Google autorizada para o ponto.</p><button class="pri" id="entrar">Entrar com o Google</button></section>`;
 
 function desenhar() {
-  $('topo').innerHTML = `<h1>Ponto</h1>${eu ? `<p>${esc(eu.nome)} · ${NOME_PAPEL[eu.papel]}</p>` : ''}`;
+  const agora = new Date(), h = +horaDe(agora).slice(0, 2);
+  $('topo').innerHTML = eu && aba === 'hoje'
+    ? `<div class="cena"><div><h1>${h < 5 || h >= 18 ? 'Boa noite' : h < 12 ? 'Bom dia' : 'Boa tarde'}, ${esc(eu.nome.split(' ')[0])}</h1>
+      <p>${texto(diaDe(agora), { weekday: 'long', day: 'numeric', month: 'long' })}</p><p class="mut">${NOME_PAPEL[eu.papel]}</p></div>${casa(horaDe(agora))}</div>`
+    : `<h1>Ponto</h1>${eu ? `<p>${esc(eu.nome)} · ${NOME_PAPEL[eu.papel]}</p>` : ''}`;
   $('abas').hidden = !eu;
   if (!api.configurado) return $('tela').innerHTML = '<section><p>Falta preencher o arquivo config.js. Veja o README.</p></section>';
   if (!eu) return $('tela').innerHTML = telaLogin();
@@ -263,6 +268,7 @@ document.addEventListener('change', e => {
 let ultimo = diaDe(new Date());
 setInterval(() => {
   if ($('rel')) $('rel').textContent = horaDe(new Date());
+  moverPonteiros(horaDe(new Date()));
   const d = diaDe(new Date());
   if (d !== ultimo) { ultimo = d; if (eu && aba === 'hoje') irMes(d.slice(0, 7)); }
 }, 1000);
