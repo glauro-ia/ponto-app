@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calcular, espelho, avisos } from '../docs/calc.js';
+import { resumoJornada, calcular, espelho, avisos } from '../docs/calc.js';
 const B = (...h) => h.map((hora, i) => ({ id: 'b' + i, hora, situacao: 'casa' }));
 const J = [{ desde: '2020-01-01', minutos: 480, previsto: ['08:00', '12:00', '13:00', '17:00'] }];
 const q = '2027-01-20';
@@ -45,4 +45,12 @@ test('mudança de jornada não altera o passado; sem jornada, avisa', () => {
   assert.equal(calcular('2027-01-19', b, [], js).extra, 0); assert.equal(calcular(q, b, [], js).extra, 60);
   const x = { dia: q, correcoes: [], ...calcular(q, b, [], []) };
   assert.deepEqual([x.trabalhado, x.extra, x.falta], [480, 0, 0]); assert.match(avisos(x, '2027-01-21')[0], /não cadastrada/);
+});
+test('conta da jornada: total, extra, fim do horário normal e erros', () => {
+  const r = resumoJornada(492, ['08:00', '12:00', '13:00', '18:00']);
+  assert.deepEqual([r.manha, r.tarde, r.total, r.extra, r.fimNormal], [240, 300, 540, 48, 1032]); assert.equal(r.avisos.length, 1);
+  assert.equal(resumoJornada(480, ['08:00', '12:00', '13:00', '17:00']).extra, 0);
+  assert.match(resumoJornada(480, ['08:00', '12:00', '13:00', '16:30']).erro, /faltam 0h30/);
+  assert.match(resumoJornada(480, ['08:00', '12:00', '11:00', '17:00']).erro, /em ordem/);
+  assert.ok(resumoJornada(480, ['08:00', '', '', '']).falta);
 });

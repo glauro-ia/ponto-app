@@ -34,6 +34,10 @@ const batidas = async () => ((await (await fetch(base + 'batidas', { headers: do
   await chefe.click('[data-aba=ajustes]'); await chefe.click('#fcasa button'); await chefe.getByText('Local da casa definido').waitFor();
   await chefe.fill('#jdesde', '2020-01-01');
   for (const [i, h] of ['08:00', '12:00', '13:00', '17:00'].entries()) await chefe.fill('#jp' + i, h);
+  // A conta aparece enquanto digita, e horários que não fecham não são aceitos.
+  await chefe.fill('#jp3', '16:30'); await chefe.getByText('faltam 0h30').waitFor(); await chefe.click('#fjor button');
+  await chefe.fill('#jp3', '18:00'); await chefe.getByText('40h00 + 5h00 extras').waitFor(); await foto(chefe, 'conta');
+  await chefe.fill('#jp3', '17:00'); await chefe.getByText('40h00', { exact: true }).waitFor();
   await chefe.click('#fjor button'); await chefe.getByText('Jornada cadastrada').waitFor(); await chefe.getByText('Desde 01/01/2020').waitFor(); await foto(chefe, 'ajustes');
 
   const emp = await abrir('empregada'); await emp.getByText('previsto 17:00').waitFor();

@@ -1,4 +1,4 @@
-import { NOMES, dur, min, diaDe, hhmm as horaDe, jornadaDe, efetivas, espelho, avisos } from './calc.js';
+import { NOMES, dur, min, diaDe, hhmm as horaDe, jornadaDe, resumoJornada, efetivas, espelho, avisos } from './calc.js';
 import * as api from './dados.js';
 
 const $ = i => document.getElementById(i);
@@ -12,7 +12,7 @@ const guarda = {
 };
 
 let eu = guarda.ler('eu', null), aba = 'hoje', msg = '', ocupado = false, enviando = false;
-let mes = diaDe(new Date()).slice(0, 7), dados = null, corr = null;
+let mes = diaDe(new Date()).slice(0, 7), dados = null, corr = null, jor = null;
 
 // Batidas ----------------------------------------------------------------
 
@@ -144,13 +144,26 @@ function telaCorrigir() {
     ${dados?.conferencias.length ? '<p class="msg">Este mês já foi conferido. Um pedido novo reabre a conferência.</p>' : ''}<p class="mut">A outra pessoa precisa aprovar. A batida original continua no registro.</p></section>${pendentes()}`;
 }
 
+// Horários previstos de uma jornada: o que é normal, o que é extra e o total da semana.
+function contaJornada(minutos, previsto) {
+  const r = resumoJornada(minutos, previsto);
+  if (r.erro) return `<p class="${r.falta ? 'mut' : 'erro'}">${r.erro}</p>`;
+  return `<p class="l"><span>${previsto[0]} às ${previsto[1]}</span><b>${dur(r.manha)}</b></p><p class="l"><span>${previsto[2]} às ${previsto[3]}</span><b>${dur(r.tarde)}</b></p>
+    <p class="l"><span>Total por dia</span><b>${dur(r.total)}</b></p><p class="l"><span>Jornada normal</span><b>${dur(minutos)}</b></p>
+    <p class="l"><span>Extra prevista${r.extra ? ` <span class="mut">a partir de ${relogio(r.fimNormal)}</span>` : ''}</span><b>${dur(r.extra)}</b></p>
+    <p class="l"><span>Por semana, 5 dias</span><b>${dur(minutos * 5)}${r.extra ? ` + ${dur(r.extra * 5)} extras` : ''}</b></p>
+    ${r.avisos.map(a => `<p class="mut">${a}</p>`).join('')}`;
+}
+const relogio = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
 function telaAjustes() {
   const ap = guarda.ler('aparelho', 'proprio'), raio = guarda.ler('casa', null)?.raio, j = dados?.jornadas.at(-1);
+  jor ??= { desde: '', normal: j ? relogio(j.minutos) : '08:00', previsto: j ? [...j.previsto] : ['', '', '', ''] };
   return `${aviso()}${eu.papel === 'empregada' ? `<section><h2>Este aparelho</h2><label>Qual iPhone é este?<select id="aparelho"><option value="proprio" ${ap === 'proprio' ? 'selected' : ''}>iPhone da empregada</option><option value="casa" ${ap === 'casa' ? 'selected' : ''}>iPhone de casa</option></select></label></section>` : ''}
     ${eu.papel === 'empregador' ? `<section><h2>Local da casa</h2><p>${raio ? `Definido, com raio de ${raio} m.` : 'Ainda não definido.'}</p><form id="fcasa"><label>Raio em metros<input type="number" id="raio" min="30" max="1000" required value="${raio || 100}"></label><button class="pri">Estou em casa: usar este local</button></form></section>` : ''}
-    <section><h2>Jornada</h2>${(dados?.jornadas || []).map(x => `<p>Desde ${x.desde.split('-').reverse().join('/')}: ${dur(x.minutos)} por dia (${x.previsto.join(', ')}). <span class="mut">Cadastrada em ${horaData(x.em)}.</span></p>`).join('') || '<p>Ainda não cadastrada.</p>'}
-    ${eu.papel === 'empregador' ? `<form id="fjor"><label>Vale a partir de<input type="date" id="jdesde" required></label><label>Jornada normal por dia, sem extra<input type="time" id="jmin" required value="${j ? `${String(Math.floor(j.minutos / 60)).padStart(2, '0')}:${String(j.minutos % 60).padStart(2, '0')}` : '08:00'}"></label>
-      ${NOMES.map((n, i) => `<label>${n}<input type="time" id="jp${i}" required value="${j?.previsto[i] || ''}"></label>`).join('')}<button class="pri">Cadastrar jornada</button></form><p class="mut">Para mudar ou corrigir, cadastre de novo. O registro anterior continua visível.</p>` : ''}</section>
+    <section><h2>Jornada</h2>${(dados?.jornadas || []).map(x => `<p>Desde ${x.desde.split('-').reverse().join('/')}: ${dur(x.minutos)} por dia (${x.previsto.join(', ')})${resumoJornada(x.minutos, x.previsto).extra ? `, mais ${dur(resumoJornada(x.minutos, x.previsto).extra)} de extra prevista` : ''}. <span class="mut">Cadastrada em ${horaData(x.em)}.</span></p>`).join('') || '<p>Ainda não cadastrada.</p>'}
+    ${eu.papel === 'empregador' ? `<form id="fjor"><label>Vale a partir de<input type="date" id="jdesde" required value="${jor.desde}"></label><label>Jornada normal por dia, sem extra<input type="time" id="jmin" required value="${jor.normal}"></label>
+      ${NOMES.map((n, i) => `<label>${n}<input type="time" id="jp${i}" required value="${jor.previsto[i]}"></label>`).join('')}<div class="msg" id="jconta" aria-live="polite">${contaJornada(min(jor.normal || '0:0'), jor.previsto)}</div><button class="pri">Cadastrar jornada</button></form><p class="mut">Para mudar ou corrigir, cadastre de novo. O registro anterior continua visível.</p>` : ''}</section>
     <section><p>Conectado como ${esc(eu.nome)}.</p><button id="sair">Sair</button></section>`;
 }
 
@@ -173,7 +186,7 @@ function irMes(m) { mes = m; dados = guarda.ler('mes:' + m, null); desenhar(); r
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.aba) {
-    aba = b.dataset.aba; msg = '';
+    aba = b.dataset.aba; msg = ''; jor = null;
     if (aba === 'corrigir') corr = null;
     const m = diaDe(new Date()).slice(0, 7);
     if (aba !== 'mes' && mes !== m) return irMes(m);
@@ -222,15 +235,19 @@ document.addEventListener('submit', async e => {
     if (c.accuracy > 100) { msg = 'GPS impreciso. Ligue a Localização Exata e tente perto de uma janela.'; return desenhar(); }
     fazer(() => api.definirCasa(c.latitude, c.longitude, raio), 'Local da casa definido.');
   } else if (e.target.id === 'fjor') {
-    const previsto = [0, 1, 2, 3].map(i => $('jp' + i).value), j = { desde: $('jdesde').value, minutos: min($('jmin').value), previsto };
-    msg = previsto.some((h, i) => i && h <= previsto[i - 1]) ? 'Os horários precisam estar em ordem.' : j.minutos < 1 || j.minutos > 600 ? 'A jornada normal vai até 10h por dia.' : '';
-    if (msg) return desenhar();
-    fazer(() => api.definirJornada(j), 'Jornada cadastrada.');
+    const j = { desde: jor.desde, minutos: min(jor.normal), previsto: jor.previsto };
+    if (resumoJornada(j.minutos, j.previsto).erro) return $('jconta').scrollIntoView({ block: 'center' });
+    await fazer(() => api.definirJornada(j), 'Jornada cadastrada.');
+    if (msg === 'Jornada cadastrada.') { jor = null; desenhar(); scrollTo(0, 0); }
   }
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'chora') corr.hora = e.target.value;
   if (e.target.id === 'cmotivo') corr.motivo = e.target.value;
+  if (e.target.closest('#fjor')) {
+    jor = { desde: $('jdesde').value, normal: $('jmin').value, previsto: [0, 1, 2, 3].map(i => $('jp' + i).value) };
+    $('jconta').innerHTML = contaJornada(min(jor.normal || '0:0'), jor.previsto);
+  }
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'aparelho') guarda.por('aparelho', e.target.value);

@@ -18,6 +18,20 @@ export const semana = dia => new Date(dia + 'T12:00:00Z').getUTCDay();
 // A jornada que valia no dia. Sem jornada cadastrada, devolve null.
 export const jornadaDe = (dia, js) => (js || []).filter(j => j.desde <= dia).pop() ?? null;
 
+// Confere se os quatro horários fecham com a jornada normal (em minutos). Semana de 5 dias.
+export function resumoJornada(minutos, previsto) {
+  if (!minutos || previsto.length !== 4 || previsto.some(h => !h)) return { erro: 'Preencha a jornada e os quatro horários para ver o cálculo.', falta: true };
+  const [e, i, r, s] = previsto.map(min);
+  if (!(e < i && i < r && r < s)) return { erro: 'Os horários precisam estar em ordem.' };
+  const manha = i - e, tarde = s - r, total = manha + tarde, extra = total - minutos, avisos = [];
+  if (minutos > TETO) return { erro: 'A jornada normal vai até 10h por dia.' };
+  if (extra < 0) return { manha, tarde, total, erro: `Os horários somam ${dur(total)}: faltam ${dur(-extra)} para a jornada de ${dur(minutos)}.` };
+  if (r - i < INTERVALO) avisos.push('Intervalo menor que 1h.');
+  if (total > TETO) avisos.push('O dia passa de 10h.');
+  if (minutos > 480) avisos.push('Jornada acima de 8h por dia exige acordo escrito de compensação.');
+  return { manha, tarde, total, extra, fimNormal: s - extra, avisos };
+}
+
 // Aplica as correções aprovadas (já em ordem de decisão), sem perder a hora original.
 export function efetivas(batidas, correcoes) {
   const v = batidas.map(b => ({ ...b, original: null }));
