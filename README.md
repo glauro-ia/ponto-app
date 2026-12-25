@@ -7,6 +7,7 @@ App de ponto para trabalho doméstico, instalado na tela inicial do iPhone. Usa 
 - Com internet, vale a hora do servidor. Sem internet, a batida fica guardada e vai com a hora do celular, sinalizada.
 - O GPS é lido só na batida. O banco guarda a distância até a casa, não as coordenadas de quem bate. Fora do raio, a batida é aceita e sinalizada.
 - Batidas não são editadas nem apagadas pelo app. Correção é outro registro, com motivo e decisão da outra parte.
+- Feriados nacionais já vêm no app. Feriado local, férias, faltas e folgas são marcados na aba Corrigir e dependem da aprovação da outra parte.
 - Horários no fuso `America/Fortaleza`.
 
 **Nunca salve no repositório** nomes, e-mails, horários reais ou o endereço. Eles ficam só no Firebase.
@@ -31,13 +32,13 @@ App de ponto para trabalho doméstico, instalado na tela inicial do iPhone. Usa 
 4. Permita a localização, com **Localização Exata** ligada.
 
 ### 4. Antes do uso oficial
-Teste alguns dias em paralelo com o papel. Depois, no console do Firestore, apague as coleções `batidas`, `correcoes`, `decisoes` e `conferencias`. Faça isso **uma única vez**: não há como desfazer.
+Teste alguns dias em paralelo com o papel. Depois, no console do Firestore, apague as coleções `batidas`, `correcoes`, `ocorrencias`, `decisoes` e `conferencias`. Faça isso **uma única vez**: não há como desfazer.
 
 ## Limites conhecidos
 - Quem administra o projeto Firebase consegue alterar dados pelo console. Por isso, todo mês os dois devem conferir, salvar o PDF e assinar.
 - O GPS pode ser burlado, e a distância é calculada no aparelho: é indício, não prova absoluta.
 - Batidas guardadas sem internet só são enviadas com o app aberto.
-- Feriados, férias, faltas justificadas e valores em dinheiro não são tratados.
+- Valores em dinheiro não são calculados. Horas em domingo e feriado são somadas à parte.
 - O plano gratuito não tem backup automático: guarde os PDFs mensais.
 
 ## Testes

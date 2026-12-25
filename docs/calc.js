@@ -46,44 +46,76 @@ export function efetivas(batidas, correcoes) {
   return v.sort((a, b) => min(a.hora) - min(b.hora));
 }
 
-export function calcular(dia, batidas, correcoes, jornadas) {
+// Feriados nacionais. Os estaduais e municipais são marcados no app.
+const FIXOS = { '01-01': 'Confraternização Universal', '04-21': 'Tiradentes', '05-01': 'Dia do Trabalho', '09-07': 'Independência',
+  '10-12': 'Nossa Senhora Aparecida', '11-02': 'Finados', '11-15': 'Proclamação da República', '11-20': 'Consciência Negra', '12-25': 'Natal' };
+export function feriadoNacional(dia) {
+  const f = FIXOS[dia.slice(5)];
+  if (f) return f;
+  // Páscoa pelo algoritmo gregoriano; a Sexta-feira Santa é dois dias antes.
+  const y = +dia.slice(0, 4), a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+  const g = Math.floor((8 * b + 13) / 25), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114;
+  const pascoa = Date.UTC(y, Math.floor(n / 31) - 1, n % 31 + 1);
+  return new Date(pascoa - 2 * 864e5).toISOString().slice(0, 10) === dia ? 'Sexta-feira Santa' : null;
+}
+
+export const MARCAS = { feriado: 'Feriado estadual ou municipal', ferias: 'Férias', justificada: 'Falta justificada', folga: 'Folga ou dispensa',
+  falta: 'Falta não justificada', normal: 'Dia normal (desfaz o que foi marcado)' };
+
+// O que vale no dia: a última marcação aprovada. Feriado nacional só cede às férias.
+export function marcaDe(dia, ocorrencias) {
+  const o = (ocorrencias || []).filter(x => x.aprovada === true && x.de <= dia && dia <= x.ate).pop();
+  const nac = feriadoNacional(dia);
+  if (nac && o?.tipo !== 'ferias') return { tipo: 'feriado', nome: 'Feriado: ' + nac };
+  if (!o || o.tipo === 'normal') return null;
+  return { tipo: o.tipo, nome: (o.tipo === 'feriado' ? 'Feriado' : MARCAS[o.tipo]) + (o.motivo ? ': ' + o.motivo : '') };
+}
+
+export function calcular(dia, batidas, correcoes, jornadas, marca = null) {
   const todas = efetivas(batidas, correcoes), ok = todas.filter(b => !b.excluida);
   const completo = ok.length > 0 && ok.length % 2 === 0;
-  const r = { todas, ok, completo, trabalhado: 0, extra: 0, falta: 0, intervalo: 0 };
-  if (!completo) return r;
+  const r = { todas, ok, completo, trabalhado: 0, extra: 0, falta: 0, dobro: 0, intervalo: 0, marca };
+  if (!completo && !(marca && !ok.length)) return r;
+  r.completo = true;
   ok.forEach((b, i) => {
     if (i % 2) r.trabalhado += min(b.hora) - min(ok[i - 1].hora);
     else if (i) r.intervalo += min(b.hora) - min(ok[i - 1].hora);
   });
   const j = jornadaDe(dia, jornadas);
+  // Domingo e feriado trabalhados são contados à parte: em regra, pagos em dobro.
+  if (semana(dia) === 0 || marca?.tipo === 'feriado') { r.dobro = r.trabalhado; return r; }
   if (!j) return { ...r, semJornada: true };
-  const jornada = [0, 6].includes(semana(dia)) ? 0 : j.minutos;
+  const jornada = semana(dia) === 6 ? 0 : j.minutos;
   r.extra = Math.max(0, r.trabalhado - jornada);
-  r.falta = Math.max(0, jornada - r.trabalhado);
+  r.falta = marca && marca.tipo !== 'falta' ? 0 : Math.max(0, jornada - r.trabalhado);
   return r;
 }
 
-// Todos os dias com registro, mais os dias úteis já passados sem nenhum.
+// Todos os dias com registro ou marcação, mais os dias úteis já passados sem nada.
 export function espelho(mes, d) {
   const out = [], n = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 0)).getUTCDate();
   for (let i = 1; i <= n; i++) {
     const dia = `${mes}-${String(i).padStart(2, '0')}`;
     const b = d.batidas.filter(x => x.dia === dia), c = d.correcoes.filter(x => x.dia === dia);
     const util = ![0, 6].includes(semana(dia)) && d.primeiro && dia >= d.primeiro && dia < d.hoje;
-    if (!b.length && !c.length && !util) continue;
-    const r = calcular(dia, b, c, d.jornadas);
+    const marca = marcaDe(dia, d.ocorrencias), fds = [0, 6].includes(semana(dia));
+    const o = (d.ocorrencias || []).filter(x => x.aprovada !== true && x.de <= dia && dia <= x.ate);
+    if (!b.length && !c.length && !util && !((marca || o.length) && !fds)) continue;
+    const r = calcular(dia, b, c, d.jornadas, marca);
     // Hoje, só com entrada e saída para o intervalo, o dia ainda não acabou.
-    if (dia === d.hoje && r.ok.length < 4) Object.assign(r, { completo: false, trabalhado: 0, extra: 0, falta: 0 });
-    out.push({ dia, correcoes: c, ...r });
+    if (dia === d.hoje && r.ok.length < 4 && !(marca && !r.ok.length)) Object.assign(r, { completo: false, trabalhado: 0, extra: 0, falta: 0, dobro: 0 });
+    out.push({ dia, correcoes: c, ocorrencias: o, ...r });
   }
   const soma = k => out.reduce((s, x) => s + x[k], 0);
-  return { dias: out, trabalhado: soma('trabalhado'), extra: soma('extra'), falta: soma('falta'),
+  return { dias: out, trabalhado: soma('trabalhado'), extra: soma('extra'), falta: soma('falta'), dobro: soma('dobro'),
     completos: out.filter(x => x.completo).length,
     incompletos: out.filter(x => !x.completo && x.dia < d.hoje).length };
 }
 
 export function avisos(x, hoje) {
-  const a = [];
+  const a = x.marca ? [x.marca.nome] : [];
+  for (const o of x.ocorrencias || []) a.push(`${MARCAS[o.tipo]}: ${o.aprovada === false ? 'pedido recusado' : 'aguardando decisão'}`);
   for (const b of x.todas) {
     const s = { fora: `fora de casa${b.distancia != null ? ` (${b.distancia} m)` : ''}`, sem_gps: 'sem GPS',
       imprecisa: 'GPS impreciso', sem_config: 'local da casa não definido' }[b.situacao];
@@ -94,7 +126,7 @@ export function avisos(x, hoje) {
     const o = { incluir: `incluir ${c.hora}`, alterar: `${c.original} para ${c.hora}`, excluir: `desconsiderar ${c.original}` }[c.tipo];
     a.push(`Correção ${c.aprovada == null ? 'aguardando' : c.aprovada ? 'aprovada' : 'recusada'}: ${o} (${c.motivo})`);
   }
-  if (!x.ok.length) a.push('Sem registro');
+  if (!x.ok.length) { if (!x.marca) a.push(x.dia < hoje ? 'Sem registro' : 'Ainda sem registro'); }
   else if (!x.completo) a.push(x.dia === hoje ? 'Em andamento' : 'Falta batida');
   else {
     if (x.semJornada) a.push('Jornada não cadastrada: extra não calculada');
@@ -102,7 +134,8 @@ export function avisos(x, hoje) {
     if (x.ok.length > 2 && x.intervalo < INTERVALO) a.push('Intervalo menor que 1h');
     if (x.ok.length === 2 && x.trabalhado > 360) a.push('Sem intervalo registrado');
     if (x.trabalhado > TETO) a.push('Passou de 10h');
-    if (semana(x.dia) === 0) a.push('Domingo');
+    if (x.dobro) a.push(`${semana(x.dia) === 0 ? 'Domingo' : 'Feriado'} trabalhado: ${dur(x.dobro)} em dobro`);
+    if (x.marca?.tipo === 'ferias') a.push('Batida durante as férias: conferir');
   }
   return a;
 }

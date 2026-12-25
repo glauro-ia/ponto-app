@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resumoJornada, calcular, espelho, avisos } from '../docs/calc.js';
+import { feriadoNacional, marcaDe, resumoJornada, calcular, espelho, avisos } from '../docs/calc.js';
 const B = (...h) => h.map((hora, i) => ({ id: 'b' + i, hora, situacao: 'casa' }));
 const J = [{ desde: '2020-01-01', minutos: 480, previsto: ['08:00', '12:00', '13:00', '17:00'] }];
 const q = '2027-01-20';
@@ -30,7 +30,7 @@ test('batida desconsiderada continua visível', () => {
 });
 test('espelho lista dia útil sem registro, mas não o futuro nem antes do início', () => {
   const e = espelho('2027-01', { hoje: '2027-01-08', primeiro: '2027-01-05', correcoes: [], jornadas: J, batidas: B('08:00', '12:00').map(b => ({ ...b, dia: '2027-01-05' })) });
-  assert.deepEqual(e.dias.map(d => d.dia.slice(8)), ['05', '06', '07']); assert.equal(e.incompletos, 2);
+  assert.deepEqual(e.dias.map(d => d.dia.slice(8)), ['01', '05', '06', '07']); assert.equal(e.incompletos, 2);
 });
 test('avisos de intervalo e teto', () => {
   const x = { dia: q, correcoes: [], ...calcular(q, B('08:00', '12:00', '12:30', '19:00'), [], J) };
@@ -38,7 +38,7 @@ test('avisos de intervalo e teto', () => {
 });
 test('hoje no intervalo ainda está em andamento', () => {
   const e = espelho('2027-01', { hoje: q, primeiro: q, correcoes: [], jornadas: J, batidas: B('08:00', '12:00').map(b => ({ ...b, dia: q })) });
-  assert.equal(e.falta, 0); assert.deepEqual(avisos(e.dias[0], q), ['Em andamento']);
+  assert.equal(e.falta, 0); assert.deepEqual(avisos(e.dias.at(-1), q), ['Em andamento']);
 });
 test('mudança de jornada não altera o passado; sem jornada, avisa', () => {
   const js = [...J, { desde: '2027-01-20', minutos: 420, previsto: [] }], b = B('08:00', '12:00', '13:00', '17:00');
@@ -53,4 +53,27 @@ test('conta da jornada: total, extra, fim do horário normal e erros', () => {
   assert.match(resumoJornada(480, ['08:00', '12:00', '13:00', '16:30']).erro, /faltam 0h30/);
   assert.match(resumoJornada(480, ['08:00', '12:00', '11:00', '17:00']).erro, /em ordem/);
   assert.ok(resumoJornada(480, ['08:00', '', '', '']).falta);
+});
+test('feriados nacionais, com a Sexta-feira Santa', () => {
+  assert.equal(feriadoNacional('2027-01-01'), 'Confraternização Universal');
+  for (const d of ['2026-04-03', '2027-03-26', '2028-04-14', '2030-04-19']) assert.equal(feriadoNacional(d), 'Sexta-feira Santa');
+  assert.equal(feriadoNacional('2027-03-28'), null);
+});
+const oc = (tipo, de, ate = de, aprovada = true) => ({ tipo, de, ate, aprovada, motivo: '' });
+test('marcações: a última aprovada vale; feriado nacional só cede às férias', () => {
+  assert.equal(marcaDe(q, [oc('ferias', q, q, null), oc('ferias', q, q, false)]), null);
+  assert.equal(marcaDe(q, [oc('ferias', q), oc('normal', q)]), null);
+  assert.equal(marcaDe('2027-01-01', [oc('normal', '2027-01-01')]).tipo, 'feriado');
+  assert.equal(marcaDe('2027-01-01', [oc('ferias', '2026-12-20', '2027-01-10')]).tipo, 'ferias');
+});
+test('horas em dia marcado', () => {
+  const meio = B('08:00', '12:00'), m = tipo => ({ tipo, nome: '' }), c = (b, t) => { const r = calcular(q, b, [], J, t && m(t)); return [r.completo, r.extra, r.falta, r.dobro]; };
+  assert.deepEqual(c(meio, null), [true, 0, 240, 0]); assert.deepEqual(c(meio, 'justificada'), [true, 0, 0, 0]);
+  assert.deepEqual(c(meio, 'feriado'), [true, 0, 0, 240]); assert.deepEqual(c([], 'falta'), [true, 0, 480, 0]);
+  assert.deepEqual(c([], 'ferias'), [true, 0, 0, 0]); assert.deepEqual(c(B('08:00'), 'folga'), [false, 0, 0, 0]);
+  assert.equal(calcular('2027-01-24', meio, [], J).dobro, 240);
+});
+test('espelho com feriado e férias, sem pendência', () => {
+  const e = espelho('2027-01', { hoje: '2027-02-01', primeiro: '2027-01-29', correcoes: [], jornadas: J, batidas: [], ocorrencias: [oc('ferias', '2027-01-28', '2027-01-31')] });
+  assert.deepEqual(e.dias.map(d => d.dia.slice(8)), ['01', '28', '29']); assert.equal(e.incompletos, 0); assert.equal(e.falta, 0);
 });

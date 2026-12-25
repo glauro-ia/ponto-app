@@ -62,12 +62,28 @@ service cloud.firestore {
       }
     }
 
-    // Uma decisão por correção, sempre de quem não pediu.
+    // Feriado local, férias, faltas e folgas. Também dependem da decisão da outra parte.
+    match /ocorrencias/{id} {
+      allow read: if membro();
+      allow create: if membro() && novo().por == papel()
+        && novo().keys().hasOnly(['de', 'ate', 'tipo', 'motivo', 'por', 'criadoEm'])
+        && novo().criadoEm == request.time && ehDia(novo().de) && ehDia(novo().ate)
+        && data(novo().ate) >= data(novo().de) && data(novo().ate) <= data(novo().de) + duration.value(45, 'd')
+        && novo().tipo in ['feriado', 'ferias', 'justificada', 'folga', 'falta', 'normal']
+        && novo().motivo is string && novo().motivo.size() <= 100;
+    }
+
+    // Uma decisão por pedido, sempre de quem não pediu.
     match /decisoes/{id} {
       allow read: if membro();
       allow create: if membro() && novo().keys().hasOnly(['aprovada', 'por', 'em'])
         && novo().por == papel() && novo().aprovada is bool && novo().em == request.time
-        && get(/databases/$(db)/documents/correcoes/$(id)).data.por != papel();
+        && quemPediu(id) != papel();
+      function quemPediu(id) {
+        return exists(/databases/$(db)/documents/correcoes/$(id))
+          ? get(/databases/$(db)/documents/correcoes/$(id)).data.por
+          : get(/databases/$(db)/documents/ocorrencias/$(id)).data.por;
+      }
     }
 
     match /conferencias/{id} {

@@ -29,7 +29,7 @@ const batidas = async () => ((await (await fetch(base + 'batidas', { headers: do
   };
   const fora = await abrir('estranho'); await fora.getByText('não tem acesso').waitFor(); await fora.locator('#entrar').waitFor(); await foto(fora, 'login');
 
-  const chefe = await abrir('empregador'); await chefe.locator('#abas button').first().waitFor();
+  const chefe = await abrir('empregador'); await chefe.getByText('Falta informar o local').waitFor(); await foto(chefe, 'semlocal');
   assert.equal(await chefe.locator('#bater').count(), 0);
   await chefe.click('[data-aba=ajustes]'); await chefe.click('#fcasa button'); await chefe.getByText('Local da casa definido').waitFor();
   await chefe.fill('#jdesde', '2020-01-01');
@@ -66,12 +66,20 @@ const batidas = async () => ((await (await fetch(base + 'batidas', { headers: do
   await emp.locator('#cop').selectOption({ index: 1 }); await emp.fill('#chora', '00:00');
   await emp.click('#fcorr button'); await emp.getByText('Pedido enviado').waitFor();
   await chefe.reload(); await chefe.getByText('<b>Teste</b>').waitFor();
-  await chefe.click('[data-ok]'); await chefe.getByText('Correção aprovada.').waitFor();
+  await chefe.click('[data-ok]'); await chefe.getByText('Pedido aprovado.').waitFor();
   await chefe.click('[data-aba=mes]'); await chefe.getByText('Correção aprovada:').waitFor(); await foto(chefe, 'mes');
   assert.ok(await chefe.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
+  // Falta justificada em dia útil do mês passado, pedida por uma e aprovada pelo outro.
+  const d = new Date(); d.setDate(0); while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() - 1);
+  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  await emp.click('[data-aba=corrigir]'); await emp.fill('#ode', iso); assert.equal(await emp.inputValue('#oate'), iso); await foto(emp, 'marcar');
+  await emp.click('#foco button'); await emp.getByText('Marcação enviada').waitFor();
+  await chefe.click('[data-aba=hoje]'); await chefe.reload(); await chefe.getByText('falta justificada').waitFor(); await chefe.click('[data-ok]'); await chefe.getByText('Pedido aprovado.').waitFor();
+  await chefe.click('[data-aba=mes]');
+
   // Conferência de mês encerrado.
-  await chefe.click('[data-mes="-1"]'); await chefe.click('#conferir'); await chefe.getByText('(empregador) conferiu').waitFor();
+  await chefe.click('[data-mes="-1"]'); await chefe.getByText('Falta justificada').waitFor(); await foto(chefe, 'mes2'); await chefe.click('#conferir'); await chefe.getByText('(empregador) conferiu').waitFor();
 
   await emp.click('[data-aba=ajustes]'); await emp.click('#sair'); await emp.locator('#entrar').waitFor();
   assert.equal(await emp.evaluate(() => Object.keys(localStorage).filter(k => /^ponto:(mes|eu|casa)/.test(k)).length), 0);

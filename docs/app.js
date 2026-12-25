@@ -1,4 +1,4 @@
-import { NOMES, dur, min, diaDe, hhmm as horaDe, jornadaDe, resumoJornada, efetivas, espelho, avisos } from './calc.js';
+import { NOMES, dur, min, diaDe, hhmm as horaDe, MARCAS, marcaDe, jornadaDe, resumoJornada, efetivas, espelho, avisos } from './calc.js';
 import { casa, moverPonteiros, ICONES, FEITO, TOQUE } from './desenhos.js';
 import * as api from './dados.js';
 
@@ -13,7 +13,7 @@ const guarda = {
 };
 
 let eu = guarda.ler('eu', null), aba = 'hoje', msg = '', ocupado = false, enviando = false;
-let mes = diaDe(new Date()).slice(0, 7), dados = null, corr = null, jor = null;
+let mes = diaDe(new Date()).slice(0, 7), dados = null, corr = null, jor = null, oco = null;
 
 // Batidas ----------------------------------------------------------------
 
@@ -96,11 +96,12 @@ const aviso = () => msg ? `<p class="msg" role="status">${esc(msg)}</p>` : '';
 const batida = b => b.excluida ? `<s>${b.hora}</s>` : b.original && b.original !== b.hora ? `<s>${b.original}</s> ${b.hora}` : b.hora;
 
 function pendentes() {
-  const p = (dados?.correcoes || []).filter(c => c.aprovada == null);
+  const p = [...(dados?.correcoes || []), ...(dados?.ocorrencias || [])].filter(c => c.aprovada == null);
+  const oque = c => c.de ? `<b>${curto(c.de)}${c.ate !== c.de ? ` a ${curto(c.ate)}` : ''}</b>: ${MARCAS[c.tipo].toLowerCase()}` : `<b>${curto(c.dia)}</b>: ${
+    { incluir: `incluir ${c.hora}`, alterar: `mudar ${c.original} para ${c.hora}`, excluir: `desconsiderar ${c.original}` }[c.tipo]}`;
   if (!p.length) return '';
-  return `<section><h2>Correções aguardando decisão</h2>${p.map(c => `<div class="l" style="display:grid"><p><b>${curto(c.dia)}</b>: ${
-    { incluir: `incluir ${c.hora}`, alterar: `mudar ${c.original} para ${c.hora}`, excluir: `desconsiderar ${c.original}` }[c.tipo]}</p>
-    <p>“${esc(c.motivo)}” <span class="mut">${NOME_PAPEL[c.por]}</span></p>${c.minha ? '<p class="mut">Falta a outra pessoa decidir.</p>'
+  return `<section><h2>Pedidos aguardando decisão</h2>${p.map(c => `<div class="l" style="display:grid"><p>${oque(c)}</p>
+    <p>${c.motivo ? `“${esc(c.motivo)}” ` : ''}<span class="mut">${NOME_PAPEL[c.por]}</span></p>${c.minha ? '<p class="mut">Falta a outra pessoa decidir.</p>'
     : `<div class="par"><button class="pri" data-decide="${c.id}" data-ok="1">Aprovar</button><button data-decide="${c.id}">Recusar</button></div>`}</div>`).join('')}</section>`;
 }
 
@@ -112,7 +113,11 @@ function telaHoje() {
   const espera = fila().map(b => new Date(b.momento)).filter(d => diaDe(d) === hoje);
   const n = v.length + espera.length, nome = NOMES[n % 4];
   const linhas = [...v.map(batida), ...espera.map(d => `${horaDe(d)} <span class="mut">a enviar</span>`)];
-  return `${aviso()}<section><p class="hora" id="rel">${horaDe(agora)}</p>
+  const marca = marcaDe(hoje, doMes?.ocorrencias);
+  const semLocal = eu.papel === 'empregador' && dados && !guarda.ler('casa', null);
+  return `${aviso()}${semLocal ? '<section><h2>Falta informar o local da casa</h2><p>Sem ele, o GPS não consegue conferir as batidas. Faça isso quando estiver em casa.</p><button class="pri" data-aba="ajustes">Informar o local</button></section>' : ''}
+    ${eu.papel === 'empregador' && doMes?.regrasAntigas ? '<p class="msg">Para usar feriado local, férias e faltas, publique as regras novas no Firebase.</p>' : ''}
+    ${marca ? `<p class="msg"><b>${esc(marca.nome)}</b></p>` : ''}<section><p class="hora" id="rel">${horaDe(agora)}</p>
     ${eu.papel === 'empregada' ? `<button class="bater" id="bater" ${ocupado ? 'disabled' : ''} data-n="${n}">${TOQUE}<span>${ocupado ? 'Registrando…' : `Registrar ${nome.toLowerCase()}`}</span></button>
     <p class="c mut">A localização é lida só no momento da batida.</p>` : ''}
     ${Array.from({ length: Math.max(4, n) }, (_, i) => `<p class="l passo ${linhas[i] ? 'feito' : ''}"><i>${linhas[i] ? FEITO : ICONES[i % 4]}</i><span>${NOMES[i % 4]}${previsto[i] && !linhas[i] ? ` <span class="mut">previsto ${previsto[i]}</span>` : ''}</span><b>${linhas[i] || '–'}</b></p>`).join('')}</section>${pendentes()}`;
@@ -123,10 +128,10 @@ function telaMes() {
   const cab = `<section class="mesnav"><button data-mes="-1" aria-label="Mês anterior">‹</button><span>${texto(mes + '-01', { month: 'long', year: 'numeric' })}</span><button data-mes="1" aria-label="Próximo mês" ${mes >= atual ? 'disabled' : ''}>›</button></section>`;
   if (!dados) return `${aviso()}${cab}<section><p>Sem dados deste mês neste aparelho.</p></section>`;
   const e = espelho(mes, dados), cs = dados.conferencias;
-  return `${aviso()}${cab}<section><div class="nums"><p><b>${dur(e.trabalhado)}</b>trabalhadas</p><p><b>${dur(e.extra)}</b>extras, acima da jornada</p><p><b>${dur(e.falta)}</b>abaixo da jornada</p><p><b>${e.incompletos}</b>dias a resolver</p></div>
+  return `${aviso()}${cab}<section><div class="nums"><p><b>${dur(e.trabalhado)}</b>trabalhadas</p><p><b>${dur(e.extra)}</b>extras, acima da jornada</p><p><b>${dur(e.falta)}</b>abaixo da jornada</p>${e.dobro ? `<p><b>${dur(e.dobro)}</b>em domingo ou feriado, em dobro</p>` : ''}<p><b>${e.incompletos}</b>dias a resolver</p></div>
     ${e.incompletos ? '<p class="mut">Dias a resolver ficam fora dos totais.</p>' : ''}</section>
     ${e.dias.map(x => `<div class="dia"><p class="l" style="border:0;padding:0"><b>${curto(x.dia)}</b><b>${x.completo ? `${dur(x.trabalhado)}${x.extra ? ` · extra ${dur(x.extra)}` : ''}` : '–'}</b></p>
-      <p>${x.todas.map(batida).join(' · ')}</p>${avisos(x, dados.hoje).map(a => `<p class="mut">${esc(a)}</p>`).join('')}</div>`).join('') || '<section><p>Nenhuma batida neste mês.</p></section>'}
+      ${x.todas.length ? `<p>${x.todas.map(batida).join(' · ')}</p>` : ''}${avisos(x, dados.hoje).map(a => `<p class="mut">${esc(a)}</p>`).join('')}</div>`).join('') || '<section><p>Nenhuma batida neste mês.</p></section>'}
     <section><h2>Conferência do mês</h2>${cs.map(c => `<p>${esc(c.nome)} (${NOME_PAPEL[c.papel].toLowerCase()}) conferiu em ${horaData(c.em)}.</p>`).join('') || '<p>Ninguém conferiu ainda.</p>'}
     ${mes < atual && !cs.some(c => c.papel === eu.papel) ? '<button class="pri" id="conferir">Conferi e concordo</button>' : ''}
     ${mes >= atual ? '<p class="mut nao-papel">A conferência abre quando o mês terminar.</p>' : ''}<button id="imprimir">Imprimir ou salvar em PDF</button>
@@ -135,6 +140,7 @@ function telaMes() {
 const horaData = s => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, dateStyle: 'short', timeStyle: 'short' }).format(new Date(s));
 
 function telaCorrigir() {
+  oco ??= { tipo: 'justificada', de: '', ate: '', motivo: '' };
   corr ??= { dia: diaDe(new Date()), op: 'incluir', hora: '', motivo: '' };
   const bs = (dados?.batidas || []).filter(b => b.dia === corr.dia);
   const op = (v, t) => `<option value="${v}" ${corr.op === v ? 'selected' : ''}>${t}</option>`;
@@ -142,7 +148,12 @@ function telaCorrigir() {
     <label>O que corrigir<select id="cop">${op('incluir', 'Incluir uma batida que faltou')}${bs.map(b => op('alterar:' + b.id, `Mudar a hora de ${b.hora}`) + op('excluir:' + b.id, `Desconsiderar ${b.hora}`)).join('')}</select></label>
     ${corr.op.startsWith('excluir') ? '' : `<label>Hora correta<input type="time" id="chora" required value="${corr.hora}"></label>`}
     <label>Motivo<input id="cmotivo" required minlength="3" maxlength="300" value="${esc(corr.motivo)}"></label><button class="pri">Enviar pedido</button></form>
-    ${dados?.conferencias.length ? '<p class="msg">Este mês já foi conferido. Um pedido novo reabre a conferência.</p>' : ''}<p class="mut">A outra pessoa precisa aprovar. A batida original continua no registro.</p></section>${pendentes()}`;
+    ${dados?.conferencias.length ? '<p class="msg">Este mês já foi conferido. Um pedido novo reabre a conferência.</p>' : ''}<p class="mut">A outra pessoa precisa aprovar. A batida original continua no registro.</p></section>
+    <section><h2>Marcar férias, falta ou feriado</h2>${dados?.regrasAntigas ? '<p class="msg">Ainda não disponível: falta publicar as regras novas no Firebase.</p>' : `<form id="foco">
+    <label>Tipo<select id="otipo">${Object.entries(MARCAS).map(([k, t]) => `<option value="${k}" ${oco.tipo === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label>Primeiro dia<input type="date" id="ode" required value="${oco.de}"></label><label>Último dia<input type="date" id="oate" required value="${oco.ate}"></label>
+    <label>Observação (opcional)<input id="omotivo" maxlength="100" value="${esc(oco.motivo)}"></label><button class="pri">Enviar marcação</button></form>
+    <p class="mut">Não escreva doença nem diagnóstico. A outra pessoa precisa aprovar. Os feriados nacionais já aparecem sozinhos.</p>`}</section>${pendentes()}`;
 }
 
 // Horários previstos de uma jornada: o que é normal, o que é extra e o total da semana.
@@ -191,7 +202,7 @@ function irMes(m) { mes = m; dados = guarda.ler('mes:' + m, null); desenhar(); r
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.aba) {
-    aba = b.dataset.aba; msg = ''; jor = null;
+    aba = b.dataset.aba; msg = ''; jor = oco = null;
     if (aba === 'corrigir') corr = null;
     const m = diaDe(new Date()).slice(0, 7);
     if (aba !== 'mes' && mes !== m) return irMes(m);
@@ -208,7 +219,7 @@ document.addEventListener('click', async e => {
   } else if (b.id === 'bater') {
     if (+b.dataset.n >= 4 && !confirm('As quatro batidas de hoje já foram feitas. Registrar mais uma?')) return;
     bater();
-  } else if (b.dataset.decide) fazer(() => api.decidir(b.dataset.decide, !!b.dataset.ok, eu.papel), b.dataset.ok ? 'Correção aprovada.' : 'Correção recusada.');
+  } else if (b.dataset.decide) fazer(() => api.decidir(b.dataset.decide, !!b.dataset.ok, eu.papel), b.dataset.ok ? 'Pedido aprovado.' : 'Pedido recusado.');
   else if (b.id === 'conferir') fazer(() => api.conferir(mes, eu.papel, eu.nome), 'Conferência registrada.');
   else if (b.id === 'imprimir') print();
   else if (b.id === 'sair') {
@@ -233,6 +244,13 @@ document.addEventListener('submit', async e => {
     if (msg) return desenhar();
     await fazer(() => api.pedirCorrecao(a, eu.papel), 'Pedido enviado.');
     if (msg === 'Pedido enviado.') { corr = null; desenhar(); }
+  } else if (e.target.id === 'foco') {
+    const o = { ...oco, motivo: oco.motivo.trim() };
+    msg = o.ate < o.de ? 'O último dia não pode ser antes do primeiro.' : new Date(o.ate) - new Date(o.de) > 45 * 864e5 ? 'Marque no máximo 45 dias por vez.' : '';
+    if (msg) { desenhar(); return scrollTo(0, 0); }
+    await fazer(() => api.marcar(o, eu.papel), 'Marcação enviada.');
+    if (msg === 'Marcação enviada.') { oco = null; desenhar(); }
+    scrollTo(0, 0);
   } else if (e.target.id === 'fcasa') {
     const raio = +$('raio').value; msg = 'Lendo o GPS…'; desenhar();
     const c = await gps();
@@ -249,6 +267,10 @@ document.addEventListener('submit', async e => {
 document.addEventListener('input', e => {
   if (e.target.id === 'chora') corr.hora = e.target.value;
   if (e.target.id === 'cmotivo') corr.motivo = e.target.value;
+  if (e.target.closest('#foco')) {
+    if (e.target.id === 'ode' && (!$('oate').value || $('oate').value < e.target.value)) $('oate').value = e.target.value;
+    oco = { tipo: $('otipo').value, de: $('ode').value, ate: $('oate').value, motivo: $('omotivo').value };
+  }
   if (e.target.closest('#fjor')) {
     jor = { desde: $('jdesde').value, normal: $('jmin').value, previsto: [0, 1, 2, 3].map(i => $('jp' + i).value) };
     $('jconta').innerHTML = contaJornada(min(jor.normal || '0:0'), jor.previsto);
