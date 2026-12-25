@@ -60,13 +60,31 @@ export function feriadoNacional(dia) {
   return new Date(pascoa - 2 * 864e5).toISOString().slice(0, 10) === dia ? 'Sexta-feira Santa' : null;
 }
 
+// Feriados locais: uma linha por feriado, "24/06 Nome". Devolve ["06-24 Nome", …] em ordem.
+export function lerFeriados(texto, ano) {
+  const lista = [];
+  for (const linha of texto.split('\n').map(l => l.trim()).filter(Boolean)) {
+    const m = linha.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?[\s:–-]+(.+)$/);
+    if (!m) return { erro: `Não entendi a linha "${linha}". Use, por exemplo: 24/06 São João` };
+    const [, d, mm, a, nome] = m, md = `${mm.padStart(2, '0')}-${d.padStart(2, '0')}`, data = new Date(`${ano}-${md}T12:00:00Z`);
+    if (isNaN(data) || data.toISOString().slice(5, 10) !== md) return { erro: `A data de "${linha}" não existe em ${ano}.` };
+    if (a && +a !== +ano) return { erro: `"${linha}" não é de ${ano}.` };
+    if (lista.some(x => x.startsWith(md))) return { erro: `A data ${d}/${mm} está repetida.` };
+    lista.push(`${md} ${nome.replace(/;/g, ',').slice(0, 60).trim()}`);
+  }
+  return lista.length > 20 ? { erro: 'São no máximo 20 feriados locais.' } : { lista: lista.sort() };
+}
+export const escreverFeriados = lista => lista.map(x => `${x.slice(3, 5)}/${x.slice(0, 2)} ${x.slice(6)}`).join('\n');
+// Ano cuja lista o app deve pedir: a partir de 25/12, o seguinte. No resto de dezembro, nenhum.
+export const anoDosFeriados = hoje => hoje.slice(5) >= '12-25' ? +hoje.slice(0, 4) + 1 : hoje.slice(5, 7) === '12' ? null : +hoje.slice(0, 4);
+
 export const MARCAS = { feriado: 'Feriado estadual ou municipal', ferias: 'Férias', justificada: 'Falta justificada', folga: 'Folga ou dispensa',
   falta: 'Falta não justificada', normal: 'Dia normal (desfaz o que foi marcado)' };
 
-// O que vale no dia: a última marcação aprovada. Feriado nacional só cede às férias.
-export function marcaDe(dia, ocorrencias) {
+// O que vale no dia: feriado nacional ou da lista local (só cedem às férias) ou a última marcação aprovada.
+export function marcaDe(dia, ocorrencias, feriados) {
   const o = (ocorrencias || []).filter(x => x.aprovada === true && x.de <= dia && dia <= x.ate).pop();
-  const nac = feriadoNacional(dia);
+  const nac = feriadoNacional(dia) || feriados?.[dia.slice(0, 4)]?.find(x => x.startsWith(dia.slice(5)))?.slice(6);
   if (nac && o?.tipo !== 'ferias') return { tipo: 'feriado', nome: 'Feriado: ' + nac };
   if (!o || o.tipo === 'normal') return null;
   return { tipo: o.tipo, nome: (o.tipo === 'feriado' ? 'Feriado' : MARCAS[o.tipo]) + (o.motivo ? ': ' + o.motivo : '') };
@@ -99,7 +117,7 @@ export function espelho(mes, d) {
     const dia = `${mes}-${String(i).padStart(2, '0')}`;
     const b = d.batidas.filter(x => x.dia === dia), c = d.correcoes.filter(x => x.dia === dia);
     const util = ![0, 6].includes(semana(dia)) && d.primeiro && dia >= d.primeiro && dia < d.hoje;
-    const marca = marcaDe(dia, d.ocorrencias), fds = [0, 6].includes(semana(dia));
+    const marca = marcaDe(dia, d.ocorrencias, d.feriados), fds = [0, 6].includes(semana(dia));
     const o = (d.ocorrencias || []).filter(x => x.aprovada !== true && x.de <= dia && dia <= x.ate);
     if (!b.length && !c.length && !util && !((marca || o.length) && !fds)) continue;
     const r = calcular(dia, b, c, d.jornadas, marca);

@@ -25,7 +25,7 @@ const corr = (db, o) => addDoc(collection(db, 'correcoes'), { dia: dia(as(3, '08
 test('estranhos não leem nem gravam', async () => {
   for (const db of [conta('outra'), env.unauthenticatedContext().firestore(), conta('empregada', { email_verified: false }),
     conta('empregada', { firebase: { sign_in_provider: 'password' } })]) {
-    for (const c of ['batidas', 'correcoes', 'decisoes', 'conferencias', 'casa', 'jornadas', 'ocorrencias']) await nega(getDocs(collection(db, c)));
+    for (const c of ['batidas', 'correcoes', 'decisoes', 'conferencias', 'casa', 'jornadas', 'ocorrencias', 'feriados']) await nega(getDocs(collection(db, c)));
     await nega(getDoc(doc(db, 'acesso/empregada'))); await nega(bater(db, as(3, '08:00'), 1));
   }
 });
@@ -75,6 +75,11 @@ test('marcações: período válido e decisão da outra parte', async () => {
   await nega(f(A)); await nega(f(E, { ate: '2027-01-03' })); await nega(f(E, { ate: '2027-06-01' })); await nega(f(E, { tipo: 'outro' })); await nega(f(E, { de: 'x' }));
   const o = await ok(f(E)), dec = (db, por) => setDoc(doc(db, 'decisoes', o.id), { por, aprovada: true, em: agora() });
   await nega(dec(E, 'empregador')); await ok(dec(A, 'empregada')); await nega(updateDoc(o, { ate: '2027-01-05' })); await nega(deleteDoc(o));
+});
+test('feriados locais: só o empregador, no formato certo', async () => {
+  const f = (db, o) => addDoc(collection(db, 'feriados'), { ano: 2027, lista: ['02-03 Alfa', '12-10 São Beta'], em: agora(), ...o });
+  await nega(f(A)); await nega(f(E, { lista: ['3/2 Alfa'] })); await nega(f(E, { lista: ['02-03 Alfa', 'x'] })); await nega(f(E, { lista: 'x' })); await nega(f(E, { ano: '2027' }));
+  await ok(f(E)); await ok(f(E, { lista: [] })); await ok(getDocs(collection(A, 'feriados')));
 });
 test('conferência só de mês encerrado e em nome próprio', async () => {
   const f = (db, mes, por) => addDoc(collection(db, 'conferencias'), { mes, por, nome: 'Nome', em: agora() });

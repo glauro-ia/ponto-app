@@ -104,6 +104,14 @@ service cloud.firestore {
         && novo().lng is number && novo().lng >= -180 && novo().lng <= 180
         && novo().raio is int && novo().raio >= 30 && novo().raio <= 1000 && novo().em == request.time;
     }
+    // Feriados locais do ano, como "06-24 Nome". Vale a última lista gravada.
+    match /feriados/{id} {
+      allow read: if membro();
+      allow create: if papel() == 'empregador' && novo().keys().hasOnly(['ano', 'lista', 'em'])
+        && novo().ano is int && novo().ano >= 2026 && novo().ano <= 2100 && novo().em == request.time
+        && novo().lista is list && novo().lista.size() <= 20
+        && (novo().lista.size() == 0 || novo().lista.join(';').matches('^([0-1][0-9]-[0-3][0-9] [^;]{1,60})(;[0-1][0-9]-[0-3][0-9] [^;]{1,60})*$'));
+    }
     match /jornadas/{id} {
       allow read: if membro();
       allow create: if papel() == 'empregador' && novo().keys().hasOnly(['desde', 'minutos', 'previsto', 'em'])

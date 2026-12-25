@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { feriadoNacional, marcaDe, resumoJornada, calcular, espelho, avisos } from '../docs/calc.js';
+import { lerFeriados, escreverFeriados, anoDosFeriados, feriadoNacional, marcaDe, resumoJornada, calcular, espelho, avisos } from '../docs/calc.js';
 const B = (...h) => h.map((hora, i) => ({ id: 'b' + i, hora, situacao: 'casa' }));
 const J = [{ desde: '2020-01-01', minutos: 480, previsto: ['08:00', '12:00', '13:00', '17:00'] }];
 const q = '2027-01-20';
@@ -76,4 +76,12 @@ test('horas em dia marcado', () => {
 test('espelho com feriado e férias, sem pendência', () => {
   const e = espelho('2027-01', { hoje: '2027-02-01', primeiro: '2027-01-29', correcoes: [], jornadas: J, batidas: [], ocorrencias: [oc('ferias', '2027-01-28', '2027-01-31')] });
   assert.deepEqual(e.dias.map(d => d.dia.slice(8)), ['01', '28', '29']); assert.equal(e.incompletos, 0); assert.equal(e.falta, 0);
+});
+test('lista de feriados locais', () => {
+  const r = lerFeriados('10/12 - Beta\n\n3/2/2027 Alfa; x', 2027);
+  assert.deepEqual(r.lista, ['02-03 Alfa, x', '12-10 Beta']); assert.equal(escreverFeriados(r.lista), '03/02 Alfa, x\n10/12 Beta');
+  for (const t of ['sem data', '31/02 X', '29/02 X', '03/02/2026 X', '03/02 A\n03/02 B']) assert.ok(lerFeriados(t, 2027).erro, t);
+  assert.ok(lerFeriados('29/02 X', 2028).lista); assert.deepEqual(lerFeriados('', 2027).lista, []);
+  assert.equal(marcaDe('2027-02-03', [oc('normal', '2027-02-03')], { 2027: r.lista }).nome, 'Feriado: Alfa, x'); assert.equal(marcaDe('2028-02-03', [], { 2027: r.lista }), null);
+  assert.deepEqual(['2026-12-24', '2026-12-25', '2027-01-01', '2027-11-30'].map(anoDosFeriados), [null, 2027, 2027, 2027]);
 });

@@ -40,6 +40,12 @@ const batidas = async () => ((await (await fetch(base + 'batidas', { headers: do
   await chefe.fill('#jp3', '17:00'); await chefe.getByText('40h00', { exact: true }).waitFor();
   await chefe.click('#fjor button'); await chefe.getByText('Jornada cadastrada').waitFor(); await chefe.getByText('Desde 01/01/2020').waitFor(); await foto(chefe, 'ajustes');
 
+  // Feriados locais: erro não perde o texto; depois de gravados, entram na lista do ano.
+  await chefe.fill('#ftexto', '03/02 Alfa\nerrado'); await chefe.click('#ffer button'); await chefe.getByText('Não entendi a linha').waitFor();
+  assert.equal(await chefe.inputValue('#ftexto'), '03/02 Alfa\nerrado');
+  await chefe.fill('#ftexto', '03/02 Alfa'); await chefe.click('#ffer button'); await chefe.getByText(/^Feriados de \d+ gravados/).waitFor(); await chefe.fill('#ftexto', '03/02 Alfa');
+  await chefe.click('summary'); await chefe.getByText('Alfa local').waitFor(); await foto(chefe, 'feriados');
+
   const emp = await abrir('empregada'); await emp.getByText('previsto 17:00').waitFor();
   await emp.click('#bater'); await emp.getByText('Batida registrada').waitFor(); await emp.getByText('Registrar saída para intervalo').waitFor(); await foto(emp, 'hoje');
 
@@ -80,6 +86,12 @@ const batidas = async () => ((await (await fetch(base + 'batidas', { headers: do
 
   // Conferência de mês encerrado.
   await chefe.click('[data-mes="-1"]'); await chefe.getByText('Falta justificada').waitFor(); await foto(chefe, 'mes2'); await chefe.click('#conferir'); await chefe.getByText('(empregador) conferiu').waitFor();
+
+  // Em 25/12, o app pede a lista do ano seguinte, já copiada da anterior.
+  const ano = +(await chefe.evaluate(() => JSON.stringify(Object.values(localStorage)))).match(/feriados[^{]*\{[^0-9]*(\d{4})/)[1];
+  await chefe.clock.setSystemTime(new Date(`${ano}-12-25T12:00:00Z`)); await chefe.reload();
+  await chefe.getByText(`Feriados locais de ${ano + 1}`).waitFor(); await chefe.getByText('Feriado: Natal').waitFor(); await foto(chefe, 'natal');
+  await chefe.click('[data-ir=feriados]'); await chefe.getByText('cópia do ano anterior').waitFor(); assert.equal(await chefe.inputValue('#ftexto'), '03/02 Alfa');
 
   await emp.click('[data-aba=ajustes]'); await emp.click('#sair'); await emp.locator('#entrar').waitFor();
   assert.equal(await emp.evaluate(() => Object.keys(localStorage).filter(k => /^ponto:(mes|eu|casa)/.test(k)).length), 0);

@@ -1,4 +1,4 @@
-import { NOMES, dur, min, diaDe, hhmm as horaDe, MARCAS, marcaDe, jornadaDe, resumoJornada, efetivas, espelho, avisos } from './calc.js';
+import { NOMES, dur, min, diaDe, hhmm as horaDe, MARCAS, marcaDe, feriadoNacional, lerFeriados, escreverFeriados, anoDosFeriados, jornadaDe, resumoJornada, efetivas, espelho, avisos } from './calc.js';
 import { casa, moverPonteiros, ICONES, FEITO, TOQUE } from './desenhos.js';
 import * as api from './dados.js';
 
@@ -13,7 +13,7 @@ const guarda = {
 };
 
 let eu = guarda.ler('eu', null), aba = 'hoje', msg = '', ocupado = false, enviando = false;
-let mes = diaDe(new Date()).slice(0, 7), dados = null, corr = null, jor = null, oco = null;
+let mes = diaDe(new Date()).slice(0, 7), dados = null, corr = null, jor = null, oco = null, fer = null;
 
 // Batidas ----------------------------------------------------------------
 
@@ -113,10 +113,12 @@ function telaHoje() {
   const espera = fila().map(b => new Date(b.momento)).filter(d => diaDe(d) === hoje);
   const n = v.length + espera.length, nome = NOMES[n % 4];
   const linhas = [...v.map(batida), ...espera.map(d => `${horaDe(d)} <span class="mut">a enviar</span>`)];
-  const marca = marcaDe(hoje, doMes?.ocorrencias);
+  const marca = marcaDe(hoje, doMes?.ocorrencias, doMes?.feriados);
   const semLocal = eu.papel === 'empregador' && dados && !guarda.ler('casa', null);
+  const anoF = anoDosFeriados(hoje), semFeriados = eu.papel === 'empregador' && doMes?.feriados && !doMes.regrasAntigas && anoF && !doMes.feriados[anoF];
   return `${aviso()}${semLocal ? '<section><h2>Falta informar o local da casa</h2><p>Sem ele, o GPS não consegue conferir as batidas. Faça isso quando estiver em casa.</p><button class="pri" data-aba="ajustes">Informar o local</button></section>' : ''}
     ${eu.papel === 'empregador' && doMes?.regrasAntigas ? '<p class="msg">Para usar feriado local, férias e faltas, publique as regras novas no Firebase.</p>' : ''}
+    ${semFeriados ? `<section><h2>Feriados locais de ${anoF}</h2><p>Confira e grave os feriados estaduais e municipais do ano.</p><button class="pri" data-aba="ajustes" data-ir="feriados">Conferir feriados</button></section>` : ''}
     ${marca ? `<p class="msg"><b>${esc(marca.nome)}</b></p>` : ''}<section><p class="hora" id="rel">${horaDe(agora)}</p>
     ${eu.papel === 'empregada' ? `<button class="bater" id="bater" ${ocupado ? 'disabled' : ''} data-n="${n}">${TOQUE}<span>${ocupado ? 'Registrando…' : `Registrar ${nome.toLowerCase()}`}</span></button>
     <p class="c mut">A localização é lida só no momento da batida.</p>` : ''}
@@ -176,7 +178,23 @@ function telaAjustes() {
     <section><h2>Jornada</h2>${(dados?.jornadas || []).map(x => `<p>Desde ${x.desde.split('-').reverse().join('/')}: ${dur(x.minutos)} por dia (${x.previsto.join(', ')})${resumoJornada(x.minutos, x.previsto).extra ? `, mais ${dur(resumoJornada(x.minutos, x.previsto).extra)} de extra prevista` : ''}. <span class="mut">Cadastrada em ${horaData(x.em)}.</span></p>`).join('') || '<p>Ainda não cadastrada.</p>'}
     ${eu.papel === 'empregador' ? `<form id="fjor"><label>Vale a partir de<input type="date" id="jdesde" required value="${jor.desde}"></label><label>Jornada normal por dia, sem extra<input type="time" id="jmin" required value="${jor.normal}"></label>
       ${NOMES.map((n, i) => `<label>${n}<input type="time" id="jp${i}" required value="${jor.previsto[i]}"></label>`).join('')}<div class="msg" id="jconta" aria-live="polite">${contaJornada(min(jor.normal || '0:0'), jor.previsto)}</div><button class="pri">Cadastrar jornada</button></form><p class="mut">Para mudar ou corrigir, cadastre de novo. O registro anterior continua visível.</p>` : ''}</section>
+    ${secaoFeriados()}
     <section><p>Conectado como ${esc(eu.nome)}.</p><button id="sair">Sair</button></section>`;
+}
+
+// Lista do ano, com os nacionais juntos. A de um ano novo começa com a cópia da anterior.
+function secaoFeriados() {
+  const hoje = diaDe(new Date()), atual = +hoje.slice(0, 4), fs = dados?.feriados || {};
+  if (!dados || dados.regrasAntigas) return '';
+  fer ??= { ano: anoDosFeriados(hoje) ?? atual + 1 };
+  const base = fs[fer.ano] ?? fs[Object.keys(fs).filter(a => a < fer.ano).pop()] ?? [];
+  fer.texto ??= escreverFeriados(base);
+  const dias = [...Array(366)].map((_, i) => new Date(Date.UTC(fer.ano, 0, 1 + i)).toISOString().slice(0, 10)).filter(d => +d.slice(0, 4) === fer.ano);
+  const lista = dias.map(d => [d, feriadoNacional(d) || fs[fer.ano]?.find(x => x.startsWith(d.slice(5)))?.slice(6), !feriadoNacional(d)]).filter(x => x[1]);
+  return `<section id="feriados"><h2>Feriados</h2><label>Ano<select id="fano">${[atual, atual + 1].map(a => `<option ${a === fer.ano ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
+    <p class="mut">${fs[fer.ano] ? 'Lista gravada.' : base.length ? 'Ainda não gravada. A lista abaixo é uma cópia do ano anterior: confira as datas.' : 'Os locais deste ano ainda não foram gravados.'}</p>
+    <details><summary>Ver os ${lista.length} feriados de ${fer.ano}</summary>${lista.map(([d, n, local]) => `<p>${curto(d)}: ${esc(n)}${local ? ' <span class="mut">local</span>' : ''}</p>`).join('')}</details>
+    ${eu.papel === 'empregador' ? `<form id="ffer"><label>Feriados estaduais e municipais, um por linha<textarea id="ftexto" rows="5" placeholder="24/06 Nome do feriado">${esc(fer.texto)}</textarea></label><button class="pri">Gravar feriados de ${fer.ano}</button></form><p class="mut">Os nacionais já estão incluídos.</p>` : ''}</section>`;
 }
 
 const telaLogin = () => `${aviso()}<section class="c"><div class="capa">${casa(horaDe(new Date()))}</div><h2>Seu ponto, em casa</h2><p>Registre entrada, intervalo e saída com um toque.</p><p class="mut">Use a conta Google autorizada para o ponto.</p><button class="pri" id="entrar">Entrar com o Google</button></section>`;
@@ -202,11 +220,12 @@ function irMes(m) { mes = m; dados = guarda.ler('mes:' + m, null); desenhar(); r
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.aba) {
-    aba = b.dataset.aba; msg = ''; jor = oco = null;
+    aba = b.dataset.aba; msg = ''; jor = oco = fer = null;
     if (aba === 'corrigir') corr = null;
     const m = diaDe(new Date()).slice(0, 7);
     if (aba !== 'mes' && mes !== m) return irMes(m);
     desenhar();
+    b.dataset.ir ? $(b.dataset.ir)?.scrollIntoView() : scrollTo(0, 0);
   } else if (b.dataset.mes) {
     const d = new Date(mes + '-15T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + +b.dataset.mes);
     msg = ''; irMes(d.toISOString().slice(0, 7));
@@ -251,6 +270,11 @@ document.addEventListener('submit', async e => {
     await fazer(() => api.marcar(o, eu.papel), 'Marcação enviada.');
     if (msg === 'Marcação enviada.') { oco = null; desenhar(); }
     scrollTo(0, 0);
+  } else if (e.target.id === 'ffer') {
+    const r = lerFeriados(fer.texto, fer.ano), ano = fer.ano;
+    msg = r.erro || '';
+    if (!msg) { await fazer(() => api.gravarFeriados(ano, r.lista), `Feriados de ${ano} gravados.`); if (msg.endsWith('gravados.')) fer = { ano }; }
+    desenhar(); scrollTo(0, 0);
   } else if (e.target.id === 'fcasa') {
     const raio = +$('raio').value; msg = 'Lendo o GPS…'; desenhar();
     const c = await gps();
@@ -266,6 +290,7 @@ document.addEventListener('submit', async e => {
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'chora') corr.hora = e.target.value;
+  if (e.target.id === 'ftexto') fer.texto = e.target.value;
   if (e.target.id === 'cmotivo') corr.motivo = e.target.value;
   if (e.target.closest('#foco')) {
     if (e.target.id === 'ode' && (!$('oate').value || $('oate').value < e.target.value)) $('oate').value = e.target.value;
@@ -277,6 +302,7 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'fano') { fer = { ano: +e.target.value }; desenhar(); $('feriados').scrollIntoView(); }
   if (e.target.id === 'aparelho') guarda.por('aparelho', e.target.value);
   if (e.target.id === 'cop') { corr.op = e.target.value; desenhar(); }
   if (e.target.id === 'cdia' && e.target.value) {

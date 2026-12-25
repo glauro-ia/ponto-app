@@ -7,7 +7,7 @@ App de ponto para trabalho doméstico, instalado na tela inicial do iPhone. Usa 
 - Com internet, vale a hora do servidor. Sem internet, a batida fica guardada e vai com a hora do celular, sinalizada.
 - O GPS é lido só na batida. O banco guarda a distância até a casa, não as coordenadas de quem bate. Fora do raio, a batida é aceita e sinalizada.
 - Batidas não são editadas nem apagadas pelo app. Correção é outro registro, com motivo e decisão da outra parte.
-- Feriados nacionais já vêm no app. Feriado local, férias, faltas e folgas são marcados na aba Corrigir e dependem da aprovação da outra parte.
+- Feriados nacionais já vêm no app. Os estaduais e municipais são gravados por ano em Ajustes; a partir de 25/12, o app pede a conferência da lista do ano seguinte, copiada da anterior. Férias, faltas e folgas são marcados na aba Corrigir e dependem da aprovação da outra parte.
 - Horários no fuso `America/Fortaleza`.
 
 **Nunca salve no repositório** nomes, e-mails, horários reais ou o endereço. Eles ficam só no Firebase.
