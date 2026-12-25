@@ -112,6 +112,19 @@ service cloud.firestore {
         && novo().lista is list && novo().lista.size() <= 20
         && (novo().lista.size() == 0 || novo().lista.join(';').matches('^([0-1][0-9]-[0-3][0-9] [^;]{1,60})(;[0-1][0-9]-[0-3][0-9] [^;]{1,60})*$'));
     }
+    // Salário, em centavos: só o empregador lê.
+    match /salarios/{id} {
+      allow read: if papel() == 'empregador';
+      allow create: if papel() == 'empregador' && novo().keys().hasOnly(['valor', 'desde', 'em'])
+        && novo().valor is int && novo().valor > 0 && novo().valor <= 10000000
+        && ehDia(novo().desde) && novo().em == request.time;
+    }
+    // Data em que o acordo de compensação foi assinado, no papel.
+    match /acordos/{id} {
+      allow read: if membro();
+      allow create: if papel() == 'empregador' && novo().keys().hasOnly(['assinadoEm', 'em'])
+        && ehDia(novo().assinadoEm) && data(novo().assinadoEm) <= local(request.time).date() && novo().em == request.time;
+    }
     match /jornadas/{id} {
       allow read: if membro();
       allow create: if papel() == 'empregador' && novo().keys().hasOnly(['desde', 'minutos', 'previsto', 'em'])

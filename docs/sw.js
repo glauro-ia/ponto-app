@@ -1,6 +1,6 @@
 // Guarda o app no aparelho para abrir sem internet. Os dados do ponto não passam por aqui.
-const CACHE = 'ponto-11';
-const ARQ = ['./', 'app.js', 'calc.js', 'dados.js', 'desenhos.js', 'relatorio.js', 'config.js', 'estilo.css', 'vendor/firebase-app.js', 'vendor/firebase-auth.js', 'vendor/firebase-firestore-lite.js', 'manifest.webmanifest', 'icone-180.png'];
+const CACHE = 'ponto-12';
+const ARQ = ['./', 'app.js', 'calc.js', 'dados.js', 'desenhos.js', 'relatorio.js', 'fechamento.js', 'config.js', 'estilo.css', 'vendor/firebase-app.js', 'vendor/firebase-auth.js', 'vendor/firebase-firestore-lite.js', 'manifest.webmanifest', 'icone-180.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQ)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
   .then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));

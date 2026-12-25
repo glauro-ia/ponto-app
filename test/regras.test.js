@@ -25,7 +25,7 @@ const corr = (db, o) => addDoc(collection(db, 'correcoes'), { dia: dia(as(3, '08
 test('estranhos não leem nem gravam', async () => {
   for (const db of [conta('outra'), env.unauthenticatedContext().firestore(), conta('empregada', { email_verified: false }),
     conta('empregada', { firebase: { sign_in_provider: 'password' } })]) {
-    for (const c of ['batidas', 'correcoes', 'decisoes', 'conferencias', 'casa', 'jornadas', 'ocorrencias', 'feriados']) await nega(getDocs(collection(db, c)));
+    for (const c of ['batidas', 'correcoes', 'decisoes', 'conferencias', 'casa', 'jornadas', 'ocorrencias', 'feriados', 'salarios', 'acordos']) await nega(getDocs(collection(db, c)));
     await nega(getDoc(doc(db, 'acesso/empregada'))); await nega(bater(db, as(3, '08:00'), 1));
   }
 });
@@ -80,6 +80,14 @@ test('feriados locais: só o empregador, no formato certo', async () => {
   const f = (db, o) => addDoc(collection(db, 'feriados'), { ano: 2027, lista: ['02-03 Alfa', '12-10 São Beta'], em: agora(), ...o });
   await nega(f(A)); await nega(f(E, { lista: ['3/2 Alfa'] })); await nega(f(E, { lista: ['02-03 Alfa', 'x'] })); await nega(f(E, { lista: 'x' })); await nega(f(E, { ano: '2027' }));
   await ok(f(E)); await ok(f(E, { lista: [] })); await ok(getDocs(collection(A, 'feriados')));
+});
+test('salário: só o empregador lê; acordo: os dois leem', async () => {
+  const s = { valor: 200000, desde: '2027-01-01', em: agora() }, a = { assinadoEm: dia(Date.now()), em: agora() };
+  await nega(addDoc(collection(A, 'salarios'), s)); await nega(addDoc(collection(E, 'salarios'), { ...s, valor: 10.5 })); await nega(addDoc(collection(E, 'salarios'), { ...s, valor: -1 }));
+  const r = await ok(addDoc(collection(E, 'salarios'), s)); await ok(getDocs(collection(E, 'salarios')));
+  await nega(getDocs(collection(A, 'salarios'))); await nega(getDoc(doc(A, 'salarios', r.id))); await nega(deleteDoc(r));
+  await nega(addDoc(collection(A, 'acordos'), a)); await nega(addDoc(collection(E, 'acordos'), { ...a, assinadoEm: dia(Date.now() + 2 * 864e5) }));
+  await ok(addDoc(collection(E, 'acordos'), a)); await ok(getDocs(collection(A, 'acordos')));
 });
 test('conferência só de mês encerrado e em nome próprio', async () => {
   const f = (db, mes, por) => addDoc(collection(db, 'conferencias'), { mes, por, nome: 'Nome', em: agora() });

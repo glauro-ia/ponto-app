@@ -59,7 +59,7 @@ function semanas(dias) {
   return s;
 }
 
-export function telaRelatorio(mes, dados, eu, atual) {
+export function telaRelatorio(mes, dados, eu, atual, fechamento = '') {
   const e = espelho(mes, dados), cs = dados.conferencias, por = Object.fromEntries(e.dias.map(x => [x.dia, x]));
   const horas = e.dias.flatMap(x => x.completo ? x.ok.map(b => min(b.hora)) : []);
   const ini = Math.floor(Math.min(480, ...horas) / 60) * 60, fim = Math.ceil(Math.max(1080, ...horas) / 60) * 60;
@@ -69,7 +69,7 @@ export function telaRelatorio(mes, dados, eu, atual) {
       ${e.trabalhado ? `<div class="fatias" aria-hidden="true"><i style="width:${pc(normal)}"></i><i class="x" style="width:${pc(e.extra)}"></i><i class="d" style="width:${pc(e.dobro)}"></i></div>` : ''}
       ${parte('', normal, 'Jornada normal')}${parte('x', e.extra, 'Extras, acima da jornada')}${parte('d', e.dobro, 'Domingo ou feriado, em dobro')}${parte('f', e.falta, 'Abaixo da jornada')}
       <p class="msg ${e.incompletos ? 'atencao' : ''}">${e.incompletos ? `<b>${e.incompletos} ${e.incompletos === 1 ? 'dia a resolver' : 'dias a resolver'}.</b> ${e.incompletos === 1 ? 'Fica' : 'Ficam'} fora dos totais até a correção.` : 'Nenhuma pendência neste mês.'}</p>${e.ajustados ? `<p class="mut">* Tolerância aplicada em ${e.ajustados} ${e.ajustados === 1 ? 'dia' : 'dias'}: variações de até 5 minutos por batida, no máximo 10 por dia, não contam.</p>` : ''}</section>
-    <section>${calendario(mes, por, dados.hoje)}</section>
+    ${fechamento}<section>${calendario(mes, por, dados.hoje)}</section>
     ${semanas(e.dias).map(s => { const t = k => s.dias.reduce((a, x) => a + x[k], 0), a = +s.dias[0].dia.slice(8), b = +s.dias.at(-1).dia.slice(8);
       return `<section class="semana"><p class="cab"><b>${a === b ? `Dia ${a}` : `Dias ${a} a ${b}`}</b><span>${t('trabalhado') ? dur(t('trabalhado')) : ''}${t('extra') ? `, com ${dur(t('extra'))} extras` : ''}</span></p>
         ${s.dias.map(x => { const [c, r] = situacao(x, dados.hoje);

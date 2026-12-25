@@ -57,13 +57,13 @@ const ordem = (a, b) => (a.decididaEm || Infinity) - (b.decididaEm || Infinity) 
 
 export async function lerMes(mes, papel) {
   const col = n => collection(db, n), ini = mes + '-01', fim = mes + '-31';
-  const [bs, cs, ds, fs, js, um, os, hs] = await rede(Promise.all([
+  const [bs, cs, ds, fs, js, um, os, hs, as, ss] = await rede(Promise.all([
     todos(query(col('batidas'), where('dia', '>=', ini), where('dia', '<=', fim))),
     todos(col('correcoes')), todos(col('decisoes')),
     todos(query(col('conferencias'), where('mes', '==', mes))), todos(col('jornadas')),
     todos(query(col('batidas'), orderBy('dia'), limit(1))),
     // Regras antigas no Firebase ainda não conhecem estas coleções: o resto do app segue funcionando.
-    ...['ocorrencias', 'feriados'].map(n => todos(col(n)).catch(e => { if (e.code === 'permission-denied') return null; throw e; }))]));
+    ...['ocorrencias', 'feriados', 'acordos', ...(papel === 'empregador' ? ['salarios'] : [])].map(n => todos(col(n)).catch(e => { if (e.code === 'permission-denied') return null; throw e; }))]));
   const decisao = Object.fromEntries(ds.map(d => [d.id, d]));
   const comDecisao = l => l.map(c => ({ ...c, criadoEm: ms(c.criadoEm), aprovada: decisao[c.id]?.aprovada ?? null,
     decididaEm: ms(decisao[c.id]?.em), minha: c.por === papel }));
@@ -80,6 +80,8 @@ export async function lerMes(mes, papel) {
   }));
   const jornadas = js.map(j => ({ desde: j.desde, minutos: j.minutos, previsto: j.previsto, em: ms(j.em) }))
     .sort((a, b) => a.desde.localeCompare(b.desde) || a.em - b.em);
+  const salarios = (ss || []).map(s => ({ desde: s.desde, valor: s.valor, em: ms(s.em) })).sort((a, b) => a.desde.localeCompare(b.desde) || a.em - b.em);
+  const acordos = (as || []).map(a => a.assinadoEm).sort();
   // Vale a última lista de cada ano. Só reabre a conferência se mudou algum feriado deste mês.
   const feriados = {}; let mudouFeriado = 0;
   for (const h of (hs || []).sort((a, b) => ms(a.em) - ms(b.em))) {
@@ -93,7 +95,7 @@ export async function lerMes(mes, papel) {
     ...ocorrencias.filter(noMes).flatMap(o => [o.criadoEm, o.decididaEm]));
   const conf = {};
   for (const f of fs.map(f => ({ papel: f.por, nome: f.nome, em: ms(f.em) })).sort((a, b) => a.em - b.em)) if (f.em > mudou) conf[f.papel] = f;
-  return { hoje: diaDe(new Date()), primeiro: um[0]?.dia ?? null, jornadas, correcoes, ocorrencias, feriados, regrasAntigas: os === null || hs === null, conferencias: Object.values(conf),
+  return { hoje: diaDe(new Date()), primeiro: um[0]?.dia ?? null, jornadas, correcoes, ocorrencias, feriados, salarios, acordos, regrasAntigas: [os, hs, as, ss].includes(null), conferencias: Object.values(conf),
     batidas: bs.map(b => ({ id: b.id, dia: b.dia, hora: hhmm(b.momento.toDate()), t: ms(b.momento), offline: b.offline,
       aparelho: b.aparelho, situacao: b.situacao, distancia: b.distancia })).sort((a, b) => a.t - b.t) };
 }
@@ -134,6 +136,8 @@ export const definirCasa = (lat, lng, raio) => novo('casa', { lat, lng, raio, em
 export const definirJornada = j => novo('jornadas', { ...j, em: serverTimestamp() });
 export const pedirCorrecao = (c, por) => novo('correcoes', { ...c, por, criadoEm: serverTimestamp() });
 export const gravarFeriados = (ano, lista) => novo('feriados', { ano, lista, em: serverTimestamp() });
+export const definirSalario = (valor, desde) => novo('salarios', { valor, desde, em: serverTimestamp() });
+export const registrarAcordo = assinadoEm => novo('acordos', { assinadoEm, em: serverTimestamp() });
 export const marcar = (o, por) => novo('ocorrencias', { ...o, por, criadoEm: serverTimestamp() });
 export const decidir = (id, aprovada, por) => rede(setDoc(doc(db, 'decisoes', id), { aprovada, por, em: serverTimestamp() }));
 export const conferir = (mes, por, nome) => novo('conferencias', { mes, por, nome, em: serverTimestamp() });

@@ -39,7 +39,7 @@ Teste alguns dias em paralelo com o papel. Depois, no console do Firestore, apag
 - Quem administra o projeto Firebase consegue alterar dados pelo console. Por isso, todo mês os dois devem conferir, salvar o PDF e assinar.
 - O GPS pode ser burlado, e a distância é calculada no aparelho: é indício, não prova absoluta.
 - Batidas guardadas sem internet só são enviadas com o app aberto.
-- Valores em dinheiro não são calculados. Horas em domingo e feriado são somadas à parte.
+- O fechamento do mês é uma estimativa bruta, só para o empregador: não calcula INSS, imposto de renda, FGTS, férias nem 13º. A folha oficial é a do eSocial.
 - O plano gratuito não tem backup automático: guarde os PDFs mensais.
 
 ## Testes

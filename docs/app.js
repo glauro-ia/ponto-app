@@ -1,6 +1,7 @@
 import { NOMES, dur, min, diaDe, hhmm as horaDe, MARCAS, marcaDe, feriadoNacional, lerFeriados, escreverFeriados, anoDosFeriados, jornadaDe, resumoJornada, efetivas } from './calc.js';
 import { casa, moverPonteiros, ICONES, FEITO, TOQUE } from './desenhos.js';
 import { esc, texto, curto, horaData, NOME_PAPEL, batida, nomeMes, telaRelatorio, folha } from './relatorio.js';
+import { fechar, lerValor, reais } from './fechamento.js';
 import * as api from './dados.js';
 
 const $ = i => document.getElementById(i);
@@ -11,7 +12,7 @@ const guarda = {
 };
 
 let eu = guarda.ler('eu', null), aba = 'hoje', msg = '', ocupado = false, enviando = false;
-let mes = diaDe(new Date()).slice(0, 7), dados = null, corr = null, jor = null, oco = null, fer = null;
+let mes = diaDe(new Date()).slice(0, 7), dados = null, corr = null, jor = null, oco = null, fer = null, sal = null;
 
 // Batidas ----------------------------------------------------------------
 
@@ -101,6 +102,21 @@ function pendentes() {
     : `<div class="par"><button class="pri" data-decide="${c.id}" data-ok="1">Aprovar</button><button data-decide="${c.id}">Recusar</button></div>`}</div>`).join('')}</section>`;
 }
 
+// O que falta o empregador resolver, com o botão que leva ao lugar certo.
+function pendencias(d, hoje) {
+  if (eu.papel !== 'empregador' || !d) return '';
+  const ano = anoDosFeriados(hoje), j = d.jornadas.at(-1), p = [];
+  if (d.regrasAntigas) p.push(['Publicar as regras novas no Firebase', 'Sem elas, parte do app fica indisponível.']);
+  if (!guarda.ler('casa', null)) p.push(['Falta informar o local da casa', 'Sem ele, o GPS não confere as batidas. Faça isso em casa.', 'local', 'Informar o local']);
+  if (!j) p.push(['Cadastrar a jornada', 'Sem ela, o app não calcula extras.', 'jornada', 'Cadastrar a jornada']);
+  if (!d.regrasAntigas) {
+    if (j?.minutos > 480 && !d.acordos.length) p.push(['Assinar o acordo de compensação', `A jornada de ${dur(j.minutos)} por dia passa de 8h e depende dele, por escrito.`, 'acordo', 'Informar a assinatura']);
+    if (ano && !d.feriados[ano]) p.push([`Feriados locais de ${ano}`, 'Confira e grave os estaduais e municipais.', 'feriados', 'Conferir feriados']);
+    if (!d.salarios.length) p.push(['Definir o salário', 'É a base do fechamento do mês. Só você vê.', 'salario', 'Definir o salário']);
+  }
+  return p.length ? `<section><h2>Pendências</h2>${p.map(([t, x, ir, b]) => `<div class="l pend"><p><b>${t}</b><br><span class="mut">${x}</span></p>${ir ? `<button data-aba="ajustes" data-ir="${ir}">${b}</button>` : ''}</div>`).join('')}</section>` : '';
+}
+
 function telaHoje() {
   const agora = new Date(), hoje = diaDe(agora);
   const doMes = mes === hoje.slice(0, 7) ? dados : guarda.ler('mes:' + hoje.slice(0, 7), null);
@@ -110,21 +126,35 @@ function telaHoje() {
   const n = v.length + espera.length, nome = NOMES[n % 4];
   const linhas = [...v.map(batida), ...espera.map(d => `${horaDe(d)} <span class="mut">a enviar</span>`)];
   const marca = marcaDe(hoje, doMes?.ocorrencias, doMes?.feriados);
-  const semLocal = eu.papel === 'empregador' && dados && !guarda.ler('casa', null);
-  const anoF = anoDosFeriados(hoje), semFeriados = eu.papel === 'empregador' && doMes?.feriados && !doMes.regrasAntigas && anoF && !doMes.feriados[anoF];
-  return `${aviso()}${semLocal ? '<section><h2>Falta informar o local da casa</h2><p>Sem ele, o GPS não consegue conferir as batidas. Faça isso quando estiver em casa.</p><button class="pri" data-aba="ajustes">Informar o local</button></section>' : ''}
-    ${eu.papel === 'empregador' && doMes?.regrasAntigas ? '<p class="msg">Para usar feriado local, férias e faltas, publique as regras novas no Firebase.</p>' : ''}
-    ${semFeriados ? `<section><h2>Feriados locais de ${anoF}</h2><p>Confira e grave os feriados estaduais e municipais do ano.</p><button class="pri" data-aba="ajustes" data-ir="feriados">Conferir feriados</button></section>` : ''}
+  return `${aviso()}${pendencias(doMes, hoje)}
     ${marca ? `<p class="msg"><b>${esc(marca.nome)}</b></p>` : ''}<section><p class="hora" id="rel">${horaDe(agora)}</p>
     ${eu.papel === 'empregada' ? `<button class="bater" id="bater" ${ocupado ? 'disabled' : ''} data-n="${n}">${TOQUE}<span>${ocupado ? 'Registrando…' : `Registrar ${nome.toLowerCase()}`}</span></button>
     <p class="c mut">A localização é lida só no momento da batida.</p>` : ''}
     ${Array.from({ length: Math.max(4, n) }, (_, i) => `<p class="l passo ${linhas[i] ? 'feito' : ''}"><i>${linhas[i] ? FEITO : ICONES[i % 4]}</i><span>${NOMES[i % 4]}${previsto[i] && !linhas[i] ? ` <span class="mut">previsto ${previsto[i]}</span>` : ''}</span><b>${linhas[i] || '–'}</b></p>`).join('')}</section>${pendentes()}`;
 }
 
+function secaoFechamento() {
+  if (eu.papel !== 'empregador' || dados.regrasAntigas) return '';
+  const f = fechar(mes, dados), l = (t, conta, v) => `<p class="l"><span>${t}${conta ? `<br><span class="mut">${conta}</span>` : ''}</span><b>${v}</b></p>`;
+  if (!f) return `<section><h2>Fechamento do mês</h2><p>Falta definir o salário ou a jornada que valem neste mês.</p><button data-aba="ajustes" data-ir="salario">Definir o salário</button></section>`;
+  return `<section id="fechamento"><h2>Fechamento do mês</h2><p class="mut">${f.aberto ? 'Parcial: o mês ainda não terminou. ' : ''}Estimativa, visível só para você.</p>
+    ${l('Salário', `hora de ${reais(f.hora)}, divisor ${f.divisor.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}`, reais(f.salario))}
+    ${l('Extras, com 50%', dur(f.minExtra), reais(f.extras))}
+    ${l('Descanso semanal sobre extras', `${f.uteis} dias úteis, ${f.descanso} domingos e feriados`, reais(f.dsr))}
+    ${l('Domingo e feriado, com 100%', dur(f.minDobro), reais(f.dobro))}
+    ${l('Atrasos e saídas antecipadas', dur(f.minAtraso), '−' + reais(f.atraso))}
+    ${l('Faltas não justificadas', `${f.diasFalta} ${f.diasFalta === 1 ? 'dia' : 'dias'}, 1/30 do salário por dia`, '−' + reais(f.faltas))}
+    <p class="l bruto"><span>Bruto estimado</span><b>${reais(f.bruto)}</b></p>
+    ${f.incompletos ? '<p class="msg atencao">Há dias a resolver fora desta conta.</p>' : ''}
+    ${!f.acordo && f.acima8 ? `<p class="msg atencao">Sem acordo de compensação vigente neste mês, mais ${dur(f.acima8)} acima de 8h por dia podem ser devidas como extra. Não estão na conta.</p>` : ''}
+    ${f.mudou ? '<p class="msg">O salário começou ou mudou no meio do mês: confira a proporção no eSocial.</p>' : ''}
+    <p class="mut">Antes de INSS, imposto de renda e vale-transporte. A perda do descanso semanal por falta não foi descontada. Confira com o eSocial.</p></section>`;
+}
+
 function telaMes() {
   const atual = diaDe(new Date()).slice(0, 7);
   const cab = `<section class="mesnav"><button data-mes="-1" aria-label="Mês anterior">‹</button><h2>${nomeMes(mes)}</h2><button data-mes="1" aria-label="Próximo mês" ${mes >= atual ? 'disabled' : ''}>›</button></section>`;
-  return `${aviso()}${cab}${dados ? telaRelatorio(mes, dados, eu, atual) : '<section><p>Sem dados deste mês neste aparelho.</p></section>'}`;
+  return `${aviso()}${cab}${dados ? telaRelatorio(mes, dados, eu, atual, secaoFechamento()) : '<section><p>Sem dados deste mês neste aparelho.</p></section>'}`;
 }
 // Monta a folha só na hora de imprimir, também quando se usa o menu do Safari.
 const montarFolha = () => { $('papel').innerHTML = eu && dados && aba === 'mes' ? folha(mes, dados, eu) : ''; };
@@ -163,12 +193,22 @@ function telaAjustes() {
   const ap = guarda.ler('aparelho', 'proprio'), raio = guarda.ler('casa', null)?.raio, j = dados?.jornadas.at(-1);
   jor ??= { desde: '', normal: j ? relogio(j.minutos) : '08:00', previsto: j ? [...j.previsto] : ['', '', '', ''] };
   return `${aviso()}${eu.papel === 'empregada' ? `<section><h2>Este aparelho</h2><label>Qual iPhone é este?<select id="aparelho"><option value="proprio" ${ap === 'proprio' ? 'selected' : ''}>iPhone da empregada</option><option value="casa" ${ap === 'casa' ? 'selected' : ''}>iPhone de casa</option></select></label></section>` : ''}
-    ${eu.papel === 'empregador' ? `<section><h2>Local da casa</h2><p>${raio ? `Definido, com raio de ${raio} m.` : 'Ainda não definido.'}</p><form id="fcasa"><label>Raio em metros<input type="number" id="raio" min="30" max="1000" required value="${raio || 100}"></label><button class="pri">Estou em casa: usar este local</button></form></section>` : ''}
-    <section><h2>Jornada</h2>${(dados?.jornadas || []).map(x => `<p>Desde ${x.desde.split('-').reverse().join('/')}: ${dur(x.minutos)} por dia (${x.previsto.join(', ')})${resumoJornada(x.minutos, x.previsto).extra ? `, mais ${dur(resumoJornada(x.minutos, x.previsto).extra)} de extra prevista` : ''}. <span class="mut">Cadastrada em ${horaData(x.em)}.</span></p>`).join('') || '<p>Ainda não cadastrada.</p>'}
+    ${eu.papel === 'empregador' ? `<section id="local"><h2>Local da casa</h2><p>${raio ? `Definido, com raio de ${raio} m.` : 'Ainda não definido.'}</p><form id="fcasa"><label>Raio em metros<input type="number" id="raio" min="30" max="1000" required value="${raio || 100}"></label><button class="pri">Estou em casa: usar este local</button></form></section>` : ''}
+    ${secaoSalario()}<section id="jornada"><h2>Jornada</h2>${(dados?.jornadas || []).map(x => `<p>Desde ${x.desde.split('-').reverse().join('/')}: ${dur(x.minutos)} por dia (${x.previsto.join(', ')})${resumoJornada(x.minutos, x.previsto).extra ? `, mais ${dur(resumoJornada(x.minutos, x.previsto).extra)} de extra prevista` : ''}. <span class="mut">Cadastrada em ${horaData(x.em)}.</span></p>`).join('') || '<p>Ainda não cadastrada.</p>'}
     ${eu.papel === 'empregador' ? `<form id="fjor"><label>Vale a partir de<input type="date" id="jdesde" required value="${jor.desde}"></label><label>Jornada normal por dia, sem extra<input type="time" id="jmin" required value="${jor.normal}"></label>
       ${NOMES.map((n, i) => `<label>${n}<input type="time" id="jp${i}" required value="${jor.previsto[i]}"></label>`).join('')}<div class="msg" id="jconta" aria-live="polite">${contaJornada(min(jor.normal || '0:0'), jor.previsto)}</div><button class="pri">Cadastrar jornada</button></form><p class="mut">Para mudar ou corrigir, cadastre de novo. O registro anterior continua visível.</p>` : ''}</section>
     ${secaoFeriados()}
     <section><p>Conectado como ${esc(eu.nome)}.</p><button id="sair">Sair</button></section>`;
+}
+
+function secaoSalario() {
+  if (eu.papel !== 'empregador' || !dados || dados.regrasAntigas) return '';
+  const br = d => d.split('-').reverse().join('/'); sal ??= { valor: '', desde: '' };
+  return `<section id="acordo"><h2>Acordo de compensação</h2><p>${dados.acordos.length ? `Assinado em ${br(dados.acordos.at(-1))}.` : 'Pendente. Depois de assinado no papel pelos dois, informe a data.'}</p>
+    <form id="facordo"><label>Data da assinatura<input type="date" id="adata" required max="${diaDe(new Date())}"></label><button>Registrar assinatura</button></form></section>
+    <section id="salario"><h2>Salário</h2>${dados.salarios.map(s => `<p>Desde ${br(s.desde)}: <b>${reais(s.valor)}</b> <span class="mut">Cadastrado em ${horaData(s.em)}.</span></p>`).join('') || '<p>Ainda não definido.</p>'}
+    <form id="fsal"><label>Salário bruto mensal<input id="svalor" inputmode="decimal" autocomplete="off" required placeholder="0.000,00" value="${esc(sal.valor)}"></label><label>Vale a partir de<input type="date" id="sdesde" required value="${sal.desde}"></label><button class="pri">Gravar salário</button></form>
+    <p class="mut">Só você vê. Em um reajuste, grave o novo valor com a data em que começa: os meses anteriores não mudam.</p></section>`;
 }
 
 // Lista do ano, com os nacionais juntos. A de um ano novo começa com a cópia da anterior.
@@ -209,7 +249,7 @@ function irMes(m) { mes = m; dados = guarda.ler('mes:' + m, null); desenhar(); r
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.aba) {
-    aba = b.dataset.aba; msg = ''; jor = oco = fer = null;
+    aba = b.dataset.aba; msg = ''; jor = oco = fer = sal = null;
     if (aba === 'corrigir') corr = null;
     const m = diaDe(new Date()).slice(0, 7);
     if (aba !== 'mes' && mes !== m) return irMes(m);
@@ -260,6 +300,14 @@ document.addEventListener('submit', async e => {
     await fazer(() => api.marcar(o, eu.papel), 'Marcação enviada.');
     if (msg === 'Marcação enviada.') { oco = null; desenhar(); }
     scrollTo(0, 0);
+  } else if (e.target.id === 'facordo') {
+    const d = $('adata').value;
+    await fazer(() => api.registrarAcordo(d), 'Assinatura do acordo registrada.'); scrollTo(0, 0);
+  } else if (e.target.id === 'fsal') {
+    const v = lerValor(sal.valor), d = sal.desde;
+    msg = !v || v > 1e7 ? 'Não entendi o valor. Use, por exemplo: 2.100,00' : '';
+    if (!msg) { await fazer(() => api.definirSalario(v, d), 'Salário gravado.'); if (msg === 'Salário gravado.') sal = null; }
+    desenhar(); scrollTo(0, 0);
   } else if (e.target.id === 'ffer') {
     const r = lerFeriados(fer.texto, fer.ano), ano = fer.ano;
     msg = r.erro || '';
@@ -280,6 +328,7 @@ document.addEventListener('submit', async e => {
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'chora') corr.hora = e.target.value;
+  if (e.target.closest('#fsal')) sal = { valor: $('svalor').value, desde: $('sdesde').value };
   if (e.target.id === 'ftexto') fer.texto = e.target.value;
   if (e.target.id === 'cmotivo') corr.motivo = e.target.value;
   if (e.target.closest('#foco')) {

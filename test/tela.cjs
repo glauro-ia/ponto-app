@@ -46,7 +46,18 @@ const batidas = async () => ((await (await fetch(base + 'batidas', { headers: do
   await chefe.fill('#ftexto', '03/02 Alfa'); await chefe.click('#ffer button'); await chefe.getByText(/^Feriados de \d+ gravados/).waitFor(); await chefe.fill('#ftexto', '03/02 Alfa');
   await chefe.click('summary'); await chefe.getByText('Alfa local').waitFor(); await foto(chefe, 'feriados');
 
+  // Salário: valor errado não apaga o que foi digitado; depois, o fechamento aparece só para o empregador.
+  await chefe.click('[data-aba=hoje]'); await chefe.getByText('Pendências').waitFor(); await foto(chefe, 'pendencias');
+  await chefe.click('[data-ir=salario]'); await chefe.fill('#svalor', '2,000.00'); await chefe.fill('#sdesde', '2020-01-01'); await chefe.click('#fsal button'); await chefe.getByText('Não entendi o valor').waitFor();
+  await chefe.fill('#svalor', '2.000,00'); await chefe.click('#fsal button'); await chefe.getByText('Salário gravado.').waitFor(); await chefe.getByText('Desde 01/01/2020: R$').waitFor();
+  await chefe.fill('#adata', '2026-01-01'); await chefe.click('#facordo button'); await chefe.getByText('Assinado em 01/01/2026').waitFor();
+  await chefe.click('[data-aba=mes]'); await chefe.getByText('Bruto estimado').waitFor(); await foto(chefe, 'fech');
+
   const emp = await abrir('empregada'); await emp.getByText('previsto 17:00').waitFor();
+  await emp.click('[data-aba=mes]'); await emp.getByText('Conferência do mês').waitFor();
+  for (const t of ['Bruto estimado', 'Fechamento']) assert.equal(await emp.getByText(t).count(), 0);
+  assert.ok(!(await emp.evaluate(() => JSON.stringify(Object.values(localStorage)))).includes('200000'));
+  await emp.click('[data-aba=ajustes]'); assert.equal(await emp.locator('#salario').count(), 0); await emp.click('[data-aba=hoje]');
   await emp.click('#bater'); await emp.getByText('Batida registrada').waitFor(); await emp.getByText('Registrar saída para intervalo').waitFor(); await foto(emp, 'hoje');
 
   // No iPhone de casa, logo em seguida: não duplica.
