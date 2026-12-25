@@ -85,3 +85,17 @@ test('lista de feriados locais', () => {
   assert.equal(marcaDe('2027-02-03', [oc('normal', '2027-02-03')], { 2027: r.lista }).nome, 'Feriado: Alfa, x'); assert.equal(marcaDe('2028-02-03', [], { 2027: r.lista }), null);
   assert.deepEqual(['2026-12-24', '2026-12-25', '2027-01-01', '2027-11-30'].map(anoDosFeriados), [null, 2027, 2027, 2027]);
 });
+test('tolerância: 5 minutos por batida, 10 por dia, senão conta tudo', () => {
+  // 8h normais mais 1h extra prevista: saída às 17:00 ou às 18:00.
+  const T = [{ desde: '2020-01-01', minutos: 480, previsto: ['08:00', '12:00', '13:00', '18:00'] }];
+  const c = (...h) => { const r = calcular(q, B(...h), [], T); return [r.trabalhado, r.extra, r.falta, !!r.ajustado]; };
+  assert.deepEqual(c('08:00', '12:00', '13:00', '18:00'), [540, 60, 0, false]);
+  assert.deepEqual(c('07:55', '12:00', '13:00', '18:05'), [540, 60, 0, true]);  // 5 + 5 = 10
+  assert.deepEqual(c('07:55', '12:01', '13:00', '18:05'), [551, 71, 0, false]); // 11 no dia: conta tudo
+  assert.deepEqual(c('07:54', '12:00', '13:00', '18:00'), [546, 66, 0, false]); // 6 numa batida
+  assert.deepEqual(c('08:04', '12:00', '13:01', '17:00'), [480, 0, 0, true]);   // sem a extra
+  assert.deepEqual(c('08:06', '12:00', '13:00', '17:00'), [474, 0, 6, false]);
+  assert.deepEqual(c('08:03', '12:00'), [237, 0, 243, false]);
+  const r = calcular(q, B('07:55', '12:00', '13:00', '18:05'), [], T, { tipo: 'feriado', nome: 'x' }); assert.equal(r.dobro, 550);
+  assert.equal(calcular(q, B('07:55', '12:00', '13:00', '18:05'), [], T).ok[0].hora, '07:55');
+});

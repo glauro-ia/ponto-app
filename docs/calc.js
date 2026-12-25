@@ -1,6 +1,7 @@
 // Cálculo da jornada. Horas em minutos desde a meia-noite.
 export const TETO = 10 * 60;
 export const INTERVALO = 60;
+export const TOLERANCIA = { batida: 5, dia: 10 }; // minutos: CLT, art. 58, § 1º
 export const NOMES = ['Entrada', 'Saída para intervalo', 'Retorno', 'Saída'];
 
 export const min = h => { const [a, b] = h.split(':'); return a * 60 + +b; };
@@ -90,6 +91,18 @@ export function marcaDe(dia, ocorrencias, feriados) {
   return { tipo: o.tipo, nome: (o.tipo === 'feriado' ? 'Feriado' : MARCAS[o.tipo]) + (o.motivo ? ': ' + o.motivo : '') };
 }
 
+// Dentro da tolerância, devolve os minutos do horário combinado; fora dela, null (conta exata do dia todo).
+// A saída é comparada com a mais próxima: a do fim da jornada normal ou a do fim da extra prevista.
+export function tolerado(ok, j) {
+  const p = resumoJornada(j.minutos, j.previsto);
+  if (ok.length !== 4 || p.erro) return null;
+  const h = ok.map(b => min(b.hora)), [e, i, r, s] = j.previsto.map(min);
+  const saida = Math.abs(h[3] - p.fimNormal) < Math.abs(h[3] - s) ? p.fimNormal : s;
+  const v = [e, i, r, saida].map((x, k) => Math.abs(h[k] - x));
+  if (v.some(x => x > TOLERANCIA.batida) || v.reduce((a, b) => a + b) > TOLERANCIA.dia) return null;
+  return i - e + saida - r;
+}
+
 export function calcular(dia, batidas, correcoes, jornadas, marca = null) {
   const todas = efetivas(batidas, correcoes), ok = todas.filter(b => !b.excluida);
   const completo = ok.length > 0 && ok.length % 2 === 0;
@@ -105,6 +118,9 @@ export function calcular(dia, batidas, correcoes, jornadas, marca = null) {
   if (semana(dia) === 0 || marca?.tipo === 'feriado') { r.dobro = r.trabalhado; return r; }
   if (!j) return { ...r, semJornada: true };
   const jornada = semana(dia) === 6 ? 0 : j.minutos;
+  // As batidas ficam como foram feitas; só a conta do dia usa o horário combinado.
+  const t = marca || !jornada ? null : tolerado(ok, j);
+  if (t !== null) { r.ajustado = t !== r.trabalhado; r.trabalhado = t; }
   r.extra = Math.max(0, r.trabalhado - jornada);
   r.falta = marca && marca.tipo !== 'falta' ? 0 : Math.max(0, jornada - r.trabalhado);
   return r;
@@ -127,7 +143,7 @@ export function espelho(mes, d) {
   }
   const soma = k => out.reduce((s, x) => s + x[k], 0);
   return { dias: out, trabalhado: soma('trabalhado'), extra: soma('extra'), falta: soma('falta'), dobro: soma('dobro'),
-    completos: out.filter(x => x.completo).length,
+    ajustados: out.filter(x => x.ajustado).length, completos: out.filter(x => x.completo).length,
     incompletos: out.filter(x => !x.completo && x.dia < d.hoje).length };
 }
 

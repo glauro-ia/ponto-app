@@ -8,6 +8,7 @@ App de ponto para trabalho doméstico, instalado na tela inicial do iPhone. Usa 
 - O GPS é lido só na batida. O banco guarda a distância até a casa, não as coordenadas de quem bate. Fora do raio, a batida é aceita e sinalizada.
 - Batidas não são editadas nem apagadas pelo app. Correção é outro registro, com motivo e decisão da outra parte.
 - Feriados nacionais já vêm no app. Os estaduais e municipais são gravados por ano em Ajustes; a partir de 25/12, o app pede a conferência da lista do ano seguinte, copiada da anterior. Férias, faltas e folgas são marcados na aba Corrigir e dependem da aprovação da outra parte.
+- Tolerância da CLT, art. 58, § 1º: variações de até 5 minutos por batida, no máximo 10 por dia, não contam. Passando disso, o dia inteiro é contado minuto a minuto. As batidas nunca são arredondadas.
 - Horários no fuso `America/Fortaleza`.
 
 **Nunca salve no repositório** nomes, e-mails, horários reais ou o endereço. Eles ficam só no Firebase.
