@@ -1,12 +1,10 @@
-import { NOMES, dur, min, diaDe, hhmm as horaDe, MARCAS, marcaDe, feriadoNacional, lerFeriados, escreverFeriados, anoDosFeriados, jornadaDe, resumoJornada, efetivas, espelho, avisos } from './calc.js';
+import { NOMES, dur, min, diaDe, hhmm as horaDe, MARCAS, marcaDe, feriadoNacional, lerFeriados, escreverFeriados, anoDosFeriados, jornadaDe, resumoJornada, efetivas } from './calc.js';
 import { casa, moverPonteiros, ICONES, FEITO, TOQUE } from './desenhos.js';
+import { esc, texto, curto, horaData, NOME_PAPEL, batida, nomeMes, telaRelatorio, folha } from './relatorio.js';
 import * as api from './dados.js';
 
 const $ = i => document.getElementById(i);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const FUSO = 'America/Fortaleza';
-const texto = (dia, o) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', ...o }).format(new Date(dia + 'T12:00:00Z'));
-const curto = dia => texto(dia, { weekday: 'short', day: '2-digit', month: '2-digit' });
 const guarda = {
   ler(k, v) { try { return JSON.parse(localStorage.getItem('ponto:' + k)) ?? v; } catch { return v; } },
   por(k, v) { localStorage.setItem('ponto:' + k, JSON.stringify(v)); },
@@ -91,9 +89,7 @@ async function fazer(acao, ok) {
 
 // Telas ------------------------------------------------------------------
 
-const NOME_PAPEL = { empregada: 'Empregada', empregador: 'Empregador' };
 const aviso = () => msg ? `<p class="msg" role="status">${esc(msg)}</p>` : '';
-const batida = b => b.excluida ? `<s>${b.hora}</s>` : b.original && b.original !== b.hora ? `<s>${b.original}</s> ${b.hora}` : b.hora;
 
 function pendentes() {
   const p = [...(dados?.correcoes || []), ...(dados?.ocorrencias || [])].filter(c => c.aprovada == null);
@@ -127,19 +123,12 @@ function telaHoje() {
 
 function telaMes() {
   const atual = diaDe(new Date()).slice(0, 7);
-  const cab = `<section class="mesnav"><button data-mes="-1" aria-label="Mês anterior">‹</button><span>${texto(mes + '-01', { month: 'long', year: 'numeric' })}</span><button data-mes="1" aria-label="Próximo mês" ${mes >= atual ? 'disabled' : ''}>›</button></section>`;
-  if (!dados) return `${aviso()}${cab}<section><p>Sem dados deste mês neste aparelho.</p></section>`;
-  const e = espelho(mes, dados), cs = dados.conferencias;
-  return `${aviso()}${cab}<section><div class="nums"><p><b>${dur(e.trabalhado)}</b>trabalhadas</p><p><b>${dur(e.extra)}</b>extras, acima da jornada</p><p><b>${dur(e.falta)}</b>abaixo da jornada</p>${e.dobro ? `<p><b>${dur(e.dobro)}</b>em domingo ou feriado, em dobro</p>` : ''}<p><b>${e.incompletos}</b>dias a resolver</p></div>
-    ${e.incompletos ? '<p class="mut">Dias a resolver ficam fora dos totais.</p>' : ''}</section>
-    ${e.dias.map(x => `<div class="dia"><p class="l" style="border:0;padding:0"><b>${curto(x.dia)}</b><b>${x.completo ? `${dur(x.trabalhado)}${x.extra ? ` · extra ${dur(x.extra)}` : ''}` : '–'}</b></p>
-      ${x.todas.length ? `<p>${x.todas.map(batida).join(' · ')}</p>` : ''}${avisos(x, dados.hoje).map(a => `<p class="mut">${esc(a)}</p>`).join('')}</div>`).join('') || '<section><p>Nenhuma batida neste mês.</p></section>'}
-    <section><h2>Conferência do mês</h2>${cs.map(c => `<p>${esc(c.nome)} (${NOME_PAPEL[c.papel].toLowerCase()}) conferiu em ${horaData(c.em)}.</p>`).join('') || '<p>Ninguém conferiu ainda.</p>'}
-    ${mes < atual && !cs.some(c => c.papel === eu.papel) ? '<button class="pri" id="conferir">Conferi e concordo</button>' : ''}
-    ${mes >= atual ? '<p class="mut nao-papel">A conferência abre quando o mês terminar.</p>' : ''}<button id="imprimir">Imprimir ou salvar em PDF</button>
-    <div class="so-papel"><span>Empregada</span><span>Empregador</span></div></section>`;
+  const cab = `<section class="mesnav"><button data-mes="-1" aria-label="Mês anterior">‹</button><h2>${nomeMes(mes)}</h2><button data-mes="1" aria-label="Próximo mês" ${mes >= atual ? 'disabled' : ''}>›</button></section>`;
+  return `${aviso()}${cab}${dados ? telaRelatorio(mes, dados, eu, atual) : '<section><p>Sem dados deste mês neste aparelho.</p></section>'}`;
 }
-const horaData = s => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, dateStyle: 'short', timeStyle: 'short' }).format(new Date(s));
+// Monta a folha só na hora de imprimir, também quando se usa o menu do Safari.
+const montarFolha = () => { $('papel').innerHTML = eu && dados && aba === 'mes' ? folha(mes, dados, eu) : ''; };
+addEventListener('beforeprint', montarFolha);
 
 function telaCorrigir() {
   oco ??= { tipo: 'justificada', de: '', ate: '', motivo: '' };
@@ -240,7 +229,8 @@ document.addEventListener('click', async e => {
     bater();
   } else if (b.dataset.decide) fazer(() => api.decidir(b.dataset.decide, !!b.dataset.ok, eu.papel), b.dataset.ok ? 'Pedido aprovado.' : 'Pedido recusado.');
   else if (b.id === 'conferir') fazer(() => api.conferir(mes, eu.papel, eu.nome), 'Conferência registrada.');
-  else if (b.id === 'imprimir') print();
+  else if (b.dataset.dia) $('d' + b.dataset.dia).scrollIntoView({ behavior: 'smooth', block: 'center' });
+  else if (b.id === 'imprimir') { montarFolha(); print(); }
   else if (b.id === 'sair') {
     if (fila().length) { msg = 'Há batida ainda não enviada. Conecte à internet antes de sair.'; return desenhar(); }
     await api.sair();

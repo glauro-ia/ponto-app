@@ -74,6 +74,10 @@ const batidas = async () => ((await (await fetch(base + 'batidas', { headers: do
   await chefe.reload(); await chefe.getByText('<b>Teste</b>').waitFor();
   await chefe.click('[data-ok]'); await chefe.getByText('Pedido aprovado.').waitFor();
   await chefe.click('[data-aba=mes]'); await chefe.getByText('Correção aprovada:').waitFor(); await foto(chefe, 'mes');
+  // A folha impressa tem uma linha por dia do mês e troca a tela pelo papel.
+  await chefe.evaluate(() => { window.print = () => { window.imprimiu = true; }; }); await chefe.click('#imprimir'); assert.ok(await chefe.evaluate(() => window.imprimiu));
+  await chefe.emulateMedia({ media: 'print' }); assert.ok(await chefe.locator('#papel tbody tr').count() >= 28); assert.ok(!await chefe.locator('main').isVisible());
+  await chefe.emulateMedia({ media: null }); await chefe.evaluate(() => { document.getElementById('papel').innerHTML = ''; });
   assert.ok(await chefe.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
   // Falta justificada em dia útil do mês passado, pedida por uma e aprovada pelo outro.
